@@ -270,7 +270,7 @@ Otherwise, traffic falls through to the direct provider and pays peak rates.
 
 | Provider | Peak window                                        | Direct model → OpenRouter twin                                                                                          |
 | -------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| DeepSeek | 01:00–04:00 and 06:00–10:00 UTC (Mon–Fri) | `deepseek-flash` → `deepseek/deepseek-v4.1-flash`; `deepseek-v4-pro` → `deepseek/deepseek-v4-pro-0813` |
+| DeepSeek | 01:00–04:00 and 06:00–10:00 UTC (Mon–Fri) | `deepseek-flash` → `deepseek/deepseek-v4.1-flash-1214`; `deepseek-v4-pro` → `deepseek/deepseek-v4-pro-0813` |
 | Z.AI     | Mon–Fri 06:00–10:00 UTC                            | `glm-5.3` → `z-ai/glm-5.3`; `glm-5.3-flash` → `z-ai/glm-5.3-flash`                                                      |
 
 
@@ -284,7 +284,7 @@ OpenRouter list pricing (no peak/off-peak tiers):
 
 | Upstream ID                       | Cache hit / MTok | Input / MTok | Output / MTok |
 | --------------------------------- | ---------------- | ------------ | ------------- |
-| `deepseek/deepseek-v4.1-flash` | $0.003           | $0.15        | $0.60         |
+| `deepseek/deepseek-v4.1-flash-1214` | $0.003           | $0.15        | $0.60         |
 | `deepseek/deepseek-v4-pro-0813`   | $0.022           | $0.66        | $1.98         |
 | `z-ai/glm-5.3`                    | $0.26            | $1.40        | $4.40         |
 | `z-ai/glm-5.3-flash`              | $0.015           | $0.075       | $0.25         |

@@ -120,24 +120,43 @@ func TestSeedProbeMessageIfNeeded(t *testing.T) {
 }
 
 func TestRepairToolCallIDs(t *testing.T) {
-	body := map[string]any{
-		"messages": []any{
-			map[string]any{
-				"role": "assistant",
-				"tool_calls": []any{
-					map[string]any{"id": "call_a", "type": "function", "function": map[string]any{"name": "x", "arguments": "{}"}},
-				},
-			},
-			map[string]any{"role": "tool", "tool_call_id": "wrong", "content": "ok"},
-		},
+	call := func(id string) map[string]any {
+		return map[string]any{"id": id, "type": "function", "function": map[string]any{"name": "x", "arguments": "{}"}}
 	}
-	if !RepairToolCallIDs(body) {
-		t.Fatal("expected repair")
+	tests := []struct {
+		name     string
+		calls    []string
+		results  []string
+		want     []string
+		repaired bool
+	}{
+		{name: "wrong id repaired", calls: []string{"call_a"}, results: []string{"wrong"}, want: []string{"call_a"}, repaired: true},
+		{name: "in order match", calls: []string{"call_a", "call_b"}, results: []string{"call_a", "call_b"}, want: []string{"call_a", "call_b"}, repaired: false},
+		{name: "out of order match", calls: []string{"call_a", "call_b"}, results: []string{"call_b", "call_a"}, want: []string{"call_b", "call_a"}, repaired: false},
+		{name: "unknown among parallel", calls: []string{"call_a", "call_b"}, results: []string{"call_b", "nope"}, want: []string{"call_b", "call_a"}, repaired: true},
 	}
-	msgs := body["messages"].([]any)
-	tool := msgs[1].(map[string]any)
-	if tool["tool_call_id"] != "call_a" {
-		t.Fatalf("repaired id: %v", tool["tool_call_id"])
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := make([]any, len(tt.calls))
+			for i, id := range tt.calls {
+				calls[i] = call(id)
+			}
+			msgs := []any{map[string]any{"role": "assistant", "tool_calls": calls}}
+			for _, id := range tt.results {
+				msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": id, "content": "ok"})
+			}
+			body := map[string]any{"messages": msgs}
+			if got := RepairToolCallIDs(body); got != tt.repaired {
+				t.Fatalf("repaired = %v, want %v", got, tt.repaired)
+			}
+			gotMsgs := body["messages"].([]any)
+			for i, wantID := range tt.want {
+				tool := gotMsgs[i+1].(map[string]any)
+				if tool["tool_call_id"] != wantID {
+					t.Fatalf("tool %d id = %v, want %s", i, tool["tool_call_id"], wantID)
+				}
+			}
+		})
 	}
 }
 

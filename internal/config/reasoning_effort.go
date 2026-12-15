@@ -13,7 +13,7 @@ const (
 	ModelDeepSeekFlash             = "deepseek-flash"
 	ModelZaiGLM53                  = "glm-5.3"
 	ModelZaiGLM53Flash             = "glm-5.3-flash"
-	ModelOpenRouterDeepSeekV4Flash = "deepseek/deepseek-v4.1-flash"
+	ModelOpenRouterDeepSeekV4Flash = "deepseek/deepseek-v4.1-flash-1214"
 	ModelOpenRouterDeepSeekV4Pro   = "deepseek/deepseek-v4-pro-0813"
 )
 

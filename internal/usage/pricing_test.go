@@ -196,16 +196,23 @@ func TestEstimateUSD(t *testing.T) {
 		{
 			name:     "openrouter_flash_input_output",
 			provider: config.ProviderOpenRouter,
-			model:    "deepseek/deepseek-v4.1-flash",
+			model:    config.ModelOpenRouterDeepSeekV4Flash,
 			tokens:   UsageTokens{PromptTokens: 1_000_000, CompletionTokens: 1_000_000},
 			want:     0.15 + 0.6,
 		},
 		{
 			name:     "openrouter_flash_cache_hit",
 			provider: config.ProviderOpenRouter,
-			model:    "deepseek/deepseek-v4.1-flash",
+			model:    config.ModelOpenRouterDeepSeekV4Flash,
 			tokens:   UsageTokens{CacheHitTokens: 1_000_000},
 			want:     0.003,
+		},
+		{
+			name:     "openrouter_flash_legacy_id",
+			provider: config.ProviderOpenRouter,
+			model:    "deepseek/deepseek-v4.1-flash",
+			tokens:   UsageTokens{PromptTokens: 1_000_000, CompletionTokens: 1_000_000},
+			want:     0.15 + 0.6,
 		},
 		{
 			name:     "openrouter_pro_input_output",

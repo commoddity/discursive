@@ -313,9 +313,11 @@ func functionCallOutputToMessage(item map[string]any, fallbackID string) map[str
 	}
 }
 
-// RepairToolCallIDs forces tool message tool_call_id values to pair with the
-// preceding assistant tool_calls (sequential). Used after sanitize and on
-// upstream 400 retry. Returns true if any repair was applied.
+// RepairToolCallIDs pairs tool message tool_call_id values with the preceding
+// assistant tool_calls. A matching id is consumed in place so out-of-order
+// parallel results keep their ids. An unknown or empty id takes the first
+// still-open call id. Used after sanitize and on upstream 400 retry. Returns
+// true if any repair was applied.
 func RepairToolCallIDs(body map[string]any) bool {
 	msgs, ok := body["messages"].([]any)
 	if !ok {
@@ -343,19 +345,24 @@ func RepairToolCallIDs(body map[string]any) bool {
 			}
 		case "tool":
 			currentID := stringField(msg, "tool_call_id")
-			if len(assistantCallIDs) > 0 {
-				found := false
-				for _, id := range assistantCallIDs {
+			if len(assistantCallIDs) == 0 {
+				break
+			}
+			matched := -1
+			if currentID != "" {
+				for j, id := range assistantCallIDs {
 					if id == currentID {
-						found = true
+						matched = j
 						break
 					}
 				}
-				if !found {
-					msg["tool_call_id"] = assistantCallIDs[0]
-					repaired = true
-				}
+			}
+			if matched >= 0 {
+				assistantCallIDs = append(assistantCallIDs[:matched], assistantCallIDs[matched+1:]...)
+			} else {
+				msg["tool_call_id"] = assistantCallIDs[0]
 				assistantCallIDs = assistantCallIDs[1:]
+				repaired = true
 			}
 			msgs[i] = msg
 		}

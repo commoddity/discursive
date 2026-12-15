@@ -151,13 +151,14 @@ var zaiPricing = map[string]zaiRates{
 }
 
 // openrouterRates USD per 1M tokens (cache hit, input, output).
-// Source: https://openrouter.ai/deepseek/deepseek-v4.1-flash
+// Source: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214
 //
 //	https://openrouter.ai/deepseek/deepseek-v4-pro-0813
 //
 // OpenRouter charges one flat list rate year-round — it does NOT have
 // peak/off-peak pricing (https://openrouter.ai/blog/insights/why-openrouter-for-deepseek/).
-// These are the catalog list rates: flash $0.003/$0.15/$0.60;
+// These are the catalog list rates: flash $0.003/$0.15/$0.60
+// (DeepSeek host base for V4.1-Flash-1214);
 // pro $0.022/$0.66/$1.98. Weighted-average "typical blended" provider rates
 // (informational): flash ≈ $0.0476 in / $0.384 out; pro ≈ $0.2365 in / $3.174 out.
 type openrouterRates struct {
@@ -165,10 +166,11 @@ type openrouterRates struct {
 }
 
 var openrouterPricing = map[string]openrouterRates{
-	"deepseek/deepseek-v4.1-flash":      {0.003, 0.15, 0.6},
-	"deepseek/deepseek-v4-pro-0813":     {0.022, 0.66, 1.98},
-	config.ModelOpenRouterZaiGLM53:      {0.26, 1.40, 4.40},   // verified 2026-08 openrouter.ai/z-ai/glm-5.3
-	config.ModelOpenRouterZaiGLM53Flash: {0.015, 0.075, 0.25}, // Z.AI flash promo USD; list $0.03/$0.15/$0.50
+	config.ModelOpenRouterDeepSeekV4Flash: {0.003, 0.15, 0.6}, // V4.1-Flash-1214
+	"deepseek/deepseek-v4.1-flash":        {0.003, 0.15, 0.6}, // legacy peak id; historical usage
+	"deepseek/deepseek-v4-pro-0813":       {0.022, 0.66, 1.98},
+	config.ModelOpenRouterZaiGLM53:        {0.26, 1.40, 4.40},   // verified 2026-08 openrouter.ai/z-ai/glm-5.3
+	config.ModelOpenRouterZaiGLM53Flash:   {0.015, 0.075, 0.25}, // Z.AI flash promo USD; list $0.03/$0.15/$0.50
 }
 
 // zaiCreditsPerMTok holds official Coding Plan credit multipliers per 10k

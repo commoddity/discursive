@@ -67,7 +67,7 @@ When a task spans multiple areas, read every applicable rule file before startin
   routes by **alias→provider→model** to **Moonshot Kimi** and/or **DeepSeek**,
   exposes a public HTTPS tunnel (Cursor cloud cannot hit localhost). Cursor is
   configured manually with the gateway API key (never upstream provider keys)
-- **Providers**: Moonshot (`kimi-k3`, `kimi-k2.7-code`), DeepSeek (`deepseek-flash`, `deepseek-v4-pro`), Thaura (`thaura`), Z.AI (`glm-5.3`, `glm-5.3-flash`), and OpenRouter (`deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4-pro-0813`, `z-ai/glm-5.3`, `z-ai/glm-5.3-flash`) as an internal peak-hour transport for DeepSeek and Z.AI. Switching is **setting the Cursor alias** — see alias map in `gateway.mdc` / `cursor-settings.mdc`
+- **Providers**: Moonshot (`kimi-k3`, `kimi-k2.7-code`), DeepSeek (`deepseek-flash`, `deepseek-v4-pro`), Thaura (`thaura`), Z.AI (`glm-5.3`, `glm-5.3-flash`), and OpenRouter (`deepseek/deepseek-v4.1-flash-1214`, `deepseek/deepseek-v4-pro-0813`, `z-ai/glm-5.3`, `z-ai/glm-5.3-flash`) as an internal peak-hour transport for DeepSeek and Z.AI. Switching is **setting the Cursor alias** — see alias map in `gateway.mdc` / `cursor-settings.mdc`
 - **Runtime**: Go **1.26.5+**; host process — **not** Docker-primary, **not** Wails/Vue/Tauri
 - **CLI**: [Cobra](https://cobra.dev/) (`internal/cli/`); **no Viper** — config in `internal/config`
 - **Docs**: https://platform.kimi.ai/ · https://api-docs.deepseek.com/

@@ -33,7 +33,7 @@ func TestResolveModel(t *testing.T) {
 		{name: "legacy glm-4.7", request: "glm-4.7", provider: config.ProviderZai, model: config.ModelZaiGLM53Flash, policy: PolicyZai},
 		{name: "openrouter zai glm-5.3 upstream", request: config.ModelOpenRouterZaiGLM53, provider: config.ProviderOpenRouter, model: config.ModelOpenRouterZaiGLM53, policy: PolicyZai},
 		{name: "openrouter zai glm-5.3-flash upstream", request: config.ModelOpenRouterZaiGLM53Flash, provider: config.ProviderOpenRouter, model: config.ModelOpenRouterZaiGLM53Flash, policy: PolicyZai},
-		{name: "openrouter flash upstream", request: "deepseek/deepseek-v4.1-flash", provider: config.ProviderOpenRouter, model: "deepseek/deepseek-v4.1-flash", policy: PolicyDeepSeek},
+		{name: "openrouter flash upstream", request: config.ModelOpenRouterDeepSeekV4Flash, provider: config.ProviderOpenRouter, model: config.ModelOpenRouterDeepSeekV4Flash, policy: PolicyDeepSeek},
 		{name: "openrouter pro upstream", request: "deepseek/deepseek-v4-pro-0813", provider: config.ProviderOpenRouter, model: "deepseek/deepseek-v4-pro-0813", policy: PolicyDeepSeek},
 		{name: "unknown", request: "gpt-3.5-turbo", wantErr: true},
 	}

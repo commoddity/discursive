@@ -38,14 +38,14 @@ Enforcement:
 
 | Upstream id | Real model | Provider |
 | --- | --- | --- |
-| `deepseek/deepseek-v4.1-flash` | `deepseek-flash` | DeepSeek |
+| `deepseek/deepseek-v4.1-flash-1214` | `deepseek-flash` | DeepSeek |
 | `deepseek/deepseek-v4-pro-0813` | `deepseek-v4-pro` | DeepSeek |
 | `z-ai/glm-5.3` | `glm-5.3` | Z.AI |
 | `z-ai/glm-5.3-flash` | `glm-5.3-flash` | Z.AI |
 
 Peak reroute mapping (after router downgrade; big vs small via `config.IsBigModel`):
 - `deepseek-v4-pro` → `deepseek/deepseek-v4-pro-0813`
-- `deepseek-flash` → `deepseek/deepseek-v4.1-flash`
+- `deepseek-flash` → `deepseek/deepseek-v4.1-flash-1214`
 - `glm-5.3` → `z-ai/glm-5.3`
 - `glm-5.3-flash` / legacy `glm-4.7` → `z-ai/glm-5.3-flash`
 - Moonshot, Thaura: no peak reroute
@@ -64,15 +64,16 @@ its OR twin if one exists.
 
 ## Pricing (USD per 1M tokens)
 
-Source: https://openrouter.ai/deepseek/deepseek-v4.1-flash ·
+Source: https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214 ·
 https://openrouter.ai/deepseek/deepseek-v4-pro-0813 — OpenRouter flat **list**
 rates. OpenRouter does not apply peak/off-peak pricing
 (https://openrouter.ai/blog/insights/why-openrouter-for-deepseek/), so these
-rates apply year-round.
+rates apply year-round. The previous flash slug
+`deepseek/deepseek-v4.1-flash` keeps the same rates for historical usage.
 
 | Model                              | Cache hit | Input | Output |
 | ---------------------------------- | --------- | ----- | ------ |
-| `deepseek/deepseek-v4.1-flash`  | $0.003    | $0.15  | $0.60  |
+| `deepseek/deepseek-v4.1-flash-1214`  | $0.003    | $0.15  | $0.60  |
 | `deepseek/deepseek-v4-pro-0813`    | $0.022    | $0.66  | $1.98  |
 | `z-ai/glm-5.3`                     | $0.26     | $1.40  | $4.40  |
 | `z-ai/glm-5.3-flash`               | $0.015    | $0.075 | $0.25  |

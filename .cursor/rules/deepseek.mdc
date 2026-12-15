@@ -18,7 +18,7 @@ OpenAI-compat shapes: `` (local reference; do not vendor)
 
 | API model ID | Role |
 | ---- | --- |
-| `deepseek-flash` | Cheap / high-volume execution; **native vision** (https://api-docs.deepseek.com/guides/vision) |
+| `deepseek-flash` | Cheap / high-volume execution; **native vision** (https://api-docs.deepseek.com/guides/vision). Live weights are DeepSeek-V4.1-Flash-1214 (2026-12-14); API id and pricing unchanged |
 | `deepseek-v4-pro` | Harder reasoning / agentic execution (text-only; images described via flash) |
 
 **Deprecated Cursor aliases (gateway, backwards compat):** `o1` →
@@ -35,7 +35,7 @@ Other DeepSeek models return 400 "This model does not support image".
 | Concern | Guidance |
 | ---- | --- |
 | Thinking | Prefer explicit `thinking: {"type":"enabled"\|"disabled"}` (+ optional `reasoning_effort`) per DeepSeek docs — **do not** apply Moonshot K2 `thinking` or K3-only `reasoning_effort` semantics blindly |
-| Tools / JSON | Supported on flash & pro — still run gateway sanitizer for Cursor quirks |
+| Tools / JSON | Supported on flash & pro — still run gateway sanitizer for Cursor quirks. Flash emits parallel tool calls (always on). Keep stripping `parallel_tool_calls`: DeepSeek ignores the flag, and a Cursor `false` disables parallelism on OpenRouter hosts that honor it |
 | Streaming | OpenAI-compatible SSE family; separate reasoning vs content when present |
 | Auth | `Authorization: Bearer {DEEPSEEK_API_KEY}` only |
 
@@ -73,6 +73,12 @@ cheap.
 
 | Symptom | Cause | Fix |
 | ----- | ---- | ----- |
-| Upstream 400 on `deepseek-v4-pro` (or OpenRouter DeepSeek flash) with screenshots in history | Only `deepseek-flash` accepts `image_url`; images only in `user` messages | Native passthrough on flash (`HasNativeVision`). Pro and OR flash twins go through the describer after router/peak (`applyVision` in `proxy.go`) |
+| Upstream 400 on `deepseek-v4-pro` (or OpenRouter DeepSeek flash) with screenshots in history | Only direct `deepseek-flash` accepts `image_url`; images only in `user` messages. The 1214 OpenRouter card is multimodal, but peak hosts vary | Native passthrough on direct `deepseek-flash` (`HasNativeVision`). Pro and OR flash twins go through the describer after router/peak (`applyVision` in `proxy.go`) |
 
-`<!-- last-verified: 2026-09 -->`
+### `DeepSeek parallel tool-call ids`
+
+| Symptom | Cause | Fix |
+| ----- | ---- | ----- |
+| Next turn 400s with duplicate or mismatched `tool_call_id` after Flash returns several tool calls | `RepairToolCallIDs` dropped the first open id even when the tool message matched a later id | Consume the matching id in place. Assign the first leftover id only when the tool message id is missing or unknown |
+
+`<!-- last-verified: 2026-12 -->`

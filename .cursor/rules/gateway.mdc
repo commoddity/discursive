@@ -77,7 +77,7 @@ and pricing row.
 > During DeepSeek peak (01:00–04:00, 06:00–10:00 UTC Mon–Fri) or Z.AI
 > peak (Mon–Fri 06:00–10:00 UTC) `applyPeakReroute` (`peakguard.go`) swaps to
 > each provider's OpenRouter twin from `config.OpenRouterTwinFor` (`providers.go`):
-> DeepSeek flash/pro → `deepseek/deepseek-v4.1-flash` /
+> DeepSeek flash/pro → `deepseek/deepseek-v4.1-flash-1214` /
 > `deepseek/deepseek-v4-pro-0813`; Z.AI glm-5.3/glm-5.3-flash → `z-ai/glm-5.3` /
 > `z-ai/glm-5.3-flash`. Moonshot/Thaura never peak. **Outside peak hours OpenRouter is
 > never used.** Subagent/router downgrades use the **same provider's small model**
@@ -195,7 +195,7 @@ turns. Honor-if-sent: a request that already arrives as flash is not upgraded.
 || `glm-5.3-flash` / `z-ai/glm-5.3-flash` / legacy `glm-4.7` | Passthrough (`vision_native_passthrough`) ||
 || `deepseek-flash` | Passthrough (only DeepSeek chat model that accepts images; see https://api-docs.deepseek.com/guides/vision) ||
 || `glm-5.3` / `z-ai/glm-5.3` | Describe via `glm-4.6v` (`vision_describe_after_native`) ||
-|| `deepseek-v4-pro` / OpenRouter DeepSeek twins | Describe via `deepseek-flash` (pro and OR flash are text-only) ||
+|| `deepseek-v4-pro` / OpenRouter DeepSeek twins | Describe via `deepseek-flash` (pro is text-only; OR flash hosts vary, including 1214) ||
 || Moonshot / Thaura | Describe via that provider's vision model ||
 
 Cursor always resends original `image_url` parts. Switching flash → flagship on the next turn describes those pixels; switching flagship → flash sees them natively.
@@ -204,7 +204,7 @@ Cursor always resends original `image_url` parts. Switching flash → flagship o
 
 || Symptom | Cause | Fix ||
 || ----- | ---- | ----- ||
-|| DeepSeek 400 "This model does not support image" on pro or OR flash | Images passed through to a text-only id | Only `deepseek-flash` is native; pro/OR must go through the describer keyed on the **final** model ||
+|| DeepSeek 400 "This model does not support image" on pro or OR flash | Images passed through to a model that may reject `image_url` | Only direct `deepseek-flash` is native; pro/OR must go through the describer keyed on the **final** model ||
 
 <!-- last-verified: 2026-08 -->
 
