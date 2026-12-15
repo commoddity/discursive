@@ -21,6 +21,7 @@ func TestResolveModel(t *testing.T) {
 		{name: "deepseek flash vision", request: "deepseek-flash", provider: config.ProviderDeepSeek, model: config.ModelDeepSeekFlash, policy: PolicyDeepSeek},
 		{name: "deprecated deepseek pro alias o1", request: DeprecatedAliasDeepSeekPro, provider: config.ProviderDeepSeek, model: "deepseek-v4-pro", policy: PolicyDeepSeek},
 		{name: "deprecated deepseek flash alias o3-mini", request: DeprecatedAliasDeepSeekFlash, provider: config.ProviderDeepSeek, model: config.ModelDeepSeekFlash, policy: PolicyDeepSeek},
+		{name: "compat deepseek flash alias deepseek-v41-flash-1017", request: CompatAliasDeepSeekFlash1017, provider: config.ProviderDeepSeek, model: config.ModelDeepSeekFlash, policy: PolicyDeepSeek},
 		{name: "real kimi-k3", request: "kimi-k3", provider: config.ProviderMoonshot, model: "kimi-k3", policy: PolicyK3},
 		{name: "real kimi-k2.7", request: "kimi-k2.7-code", provider: config.ProviderMoonshot, model: "kimi-k2.7-code", policy: PolicyK27},
 		{name: "thaura alias", request: "gpt-5-nano", provider: config.ProviderThaura, model: "thaura", policy: PolicyThaura},
@@ -58,8 +59,8 @@ func TestResolveModel(t *testing.T) {
 
 func TestListAdvertisedModels(t *testing.T) {
 	list := ListAdvertisedModels()
-	if len(list) != 15 {
-		t.Fatalf("len=%d want 13", len(list))
+	if len(list) != 16 {
+		t.Fatalf("len=%d want 16", len(list))
 	}
 	var sawMoonshot, sawDeepSeek, sawThaura, sawZai, sawOpenRouter bool
 	for i, m := range list {

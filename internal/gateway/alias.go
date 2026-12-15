@@ -52,6 +52,8 @@ const (
 	CompatAliasZaiGLM53GPT4Turbo = "gpt-4-turbo" // Cursor rewrites gpt-4.1-turbo → this
 )
 
+const CompatAliasDeepSeekFlash1017 = "deepseek-v41-flash-1017"
+
 // AdvertisedModel is one entry for GET /v1/models (and ListAdvertisedModels).
 type AdvertisedModel struct {
 	ID           string
@@ -84,6 +86,8 @@ func ListAdvertisedModels() []AdvertisedModel {
 		{ID: DeprecatedAliasZaiGLM53, Provider: config.ProviderZai},
 		{ID: DeprecatedAliasZaiGLM53Flash, Provider: config.ProviderZai},
 		{ID: CompatAliasZaiGLM53GPT4Turbo, Provider: config.ProviderZai}, // Cursor rewrites gpt-4.1-turbo → this
+		// Compat DeepSeek flash alias.
+		{ID: CompatAliasDeepSeekFlash1017, Provider: config.ProviderDeepSeek},
 	}
 }
 
@@ -100,8 +104,8 @@ func ResolveModel(requested string) (Route, error) {
 	case DeprecatedAliasDeepSeekPro:
 		// Deprecated: use deepseek-v4-pro (Cursor 1M context default).
 		return Route{config.ProviderDeepSeek, "deepseek-v4-pro", PolicyDeepSeek}, nil
-	case DeprecatedAliasDeepSeekFlash:
-		// Deprecated: use deepseek-flash (Cursor 1M context default).
+	case DeprecatedAliasDeepSeekFlash, CompatAliasDeepSeekFlash1017:
+		// Deprecated/compat aliases: use deepseek-flash (Cursor 1M context default).
 		return Route{config.ProviderDeepSeek, config.ModelDeepSeekFlash, PolicyDeepSeek}, nil
 	case "kimi-k3":
 		return Route{config.ProviderMoonshot, "kimi-k3", PolicyK3}, nil

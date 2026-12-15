@@ -208,7 +208,7 @@ func TestModelsListContent(t *testing.T) {
 	if err := json.Unmarshal(body, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload.Object != "list" || len(payload.Data) != 8 {
+	if payload.Object != "list" || len(payload.Data) != 9 {
 		t.Fatalf("payload: %+v", payload)
 	}
 	ids := map[string]bool{}
@@ -218,7 +218,7 @@ func TestModelsListContent(t *testing.T) {
 		}
 		ids[m.ID] = true
 	}
-	for _, want := range []string{"gpt-4o", "gpt-4o-mini", "o1", "o3-mini", "kimi-k3", "kimi-k2.7-code", "deepseek-v4-pro", "deepseek-flash"} {
+	for _, want := range []string{"gpt-4o", "gpt-4o-mini", "o1", "o3-mini", "kimi-k3", "kimi-k2.7-code", "deepseek-v4-pro", "deepseek-flash", "deepseek-v41-flash-1017"} {
 		if !ids[want] {
 			t.Fatalf("missing id %s", want)
 		}
