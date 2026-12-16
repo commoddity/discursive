@@ -92,6 +92,17 @@ func (c *Config) applyDefaults() {
 	}
 }
 
+// waitCloudflared waits for the cmd.Wait result after the process context is
+// cancelled. The error is consumed so the Wait goroutine can finish; callers
+// decide how loudly to report it.
+func (c *Config) waitCloudflared(waitDone <-chan error, reason string) error {
+	err := <-waitDone
+	if err != nil {
+		c.Logger.Warn("cloudflared wait", "reason", reason, "err", err)
+	}
+	return err
+}
+
 func (c *Config) runNone(ctx context.Context) error {
 	if c.PublicURL == "" {
 		return errors.New("BYO mode requires public URL")
@@ -151,16 +162,16 @@ func (c *Config) runNamed(ctx context.Context) error {
 			backoff = InitialBackoff
 			if c.superviseUntilUnhealthy(ctx, healthURL, waitDone, cancel) {
 				cancel()
-				<-waitDone
+				_ = c.waitCloudflared(waitDone, "restart")
 				continue
 			}
 			cancel()
-			<-waitDone
+			_ = c.waitCloudflared(waitDone, "shutdown")
 			return ctx.Err()
 		}
 
 		cancel()
-		<-waitDone
+		_ = c.waitCloudflared(waitDone, "unhealthy")
 		c.KillStale(c.Port)
 		if err := c.Sleep(ctx, backoff); err != nil {
 			return err
@@ -288,13 +299,13 @@ func (c *Config) runQuick(ctx context.Context) error {
 		case <-urlTimer.C:
 		case <-ctx.Done():
 			urlTimer.Stop()
-			<-waitDone
+			_ = c.waitCloudflared(waitDone, "shutdown")
 			return ctx.Err()
 		}
 		urlTimer.Stop()
 
 		if publicURL == "" {
-			<-waitDone
+			_ = c.waitCloudflared(waitDone, "url timeout")
 			if err := c.Sleep(ctx, backoff); err != nil {
 				return err
 			}
@@ -311,7 +322,7 @@ func (c *Config) runQuick(ctx context.Context) error {
 
 		select {
 		case <-ctx.Done():
-			<-waitDone
+			_ = c.waitCloudflared(waitDone, "shutdown")
 			return ctx.Err()
 		case err := <-waitDone:
 			if err != nil {
