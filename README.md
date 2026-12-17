@@ -51,7 +51,20 @@
 
 ## 📦 Quickstart
 
+### 🤖 Let an agent do it <!-- omit in toc -->
 
+You can hand the whole setup to Cursor. Copy
+[`.cursor/skills/quickstart/SKILL.md`](.cursor/skills/quickstart/SKILL.md) to
+`~/.cursor/skills/quickstart/SKILL.md` (or `.cursor/skills/quickstart/SKILL.md`
+in your project), then type `/quickstart` in Cursor. The agent will:
+
+- install `discursive` if it is missing
+- ask for your provider key(s) and Cloudflare tunnel details
+- save everything with `discursive set` (secrets stay encrypted, never echoed)
+- start the gateway in the background and run `discursive doctor`
+- print the exact `gateway_key` and `public_url` to paste into Cursor Settings
+
+Prefer doing it by hand? Follow the steps below.
 
 ### 1️⃣. Install <!-- omit in toc -->
 
