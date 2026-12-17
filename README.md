@@ -36,6 +36,8 @@
   - [⚡ Subagent Routing](#-subagent-routing)
   - [⚒️ Tool Result Compression](#-tool-result-compression)
   - [🤐 Terseness (always on)](#-terseness-always-on)
+  - [👁 Vision & Images](#-vision--images)
+  - [⚡ Context Caching Optimization](#-context-caching-optimization)
 - [⚙️ Config](#️-config)
   - [⌨️ Shell Completion](#️-shell-completion)
   - [🌍 Environment Variables](#-environment-variables)
@@ -61,19 +63,22 @@ Or download a [release binary](https://github.com/commoddity/discursive/releases
 
 ### Prerequisites <!-- omit in toc -->
 
-- [Go](https://go.dev/dl/) 1.26.5+
-- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+- [Go](https://go.dev/dl/) 1.26.5+ (only if installing via `go install`; release binaries need no Go)
+- A public HTTPS front door for Cursor cloud (Cloudflare tunnel — see [Setting up Cloudflare](#️-setting-up-cloudflare))
 
-On first run, the interactive wizard also prompts for:
+`cloudflared` is **downloaded and cached automatically** on first start at
+`{dataRoot}/bin/cloudflared` — no manual install required.
 
+On first run, the interactive wizard prompts for:
 
-| Item                                                           | Required | Where to get / notes                                                                 |
-| -------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------ |
-| **One** provider API key (Moonshot, DeepSeek, Z.AI, or Thaura) | ✅ Yes    | See [Providers](#-providers)                                                         |
-| Cloudflare tunnel token                                        | ✅ Yes    | [Setting up Cloudflare](#️-setting-up-cloudflare)                                     |
-| Public HTTPS URL                                               | ✅ Yes    | Tunnel hostname with `/v1` appended                                                  |
-| Additional provider keys                                       | No       | Enable more models in the picker                                                     |
-| OpenRouter key                                                 | No       | [Peak-hour reroute](#-peak-hour-openrouter) only - `discursive set --openrouter-key` |
+| Item                                          | Required | Where to get / notes                                                               |
+| --------------------------------------------- | -------- | ---------------------------------------------------------------------------------- |
+| Moonshot / Kimi API key                       | ⚠️ Prompted | [platform.kimi.ai](https://platform.kimi.ai) → API Keys. Only any **one** chat provider key is strictly required — if you only use Z.AI or Thaura, skip the Moonshot/DeepSeek prompts and add your key with `discursive set --zai-key` / `--thaura-key`. |
+| DeepSeek API key                              | ⚠️ Prompted | [platform.deepseek.com](https://platform.deepseek.com) → API Keys                         |
+| Cloudflare tunnel token                       | ✅ Yes (named tunnel) | [Setting up Cloudflare](#️-setting-up-cloudflare)                                 |
+| Public HTTPS URL                              | ✅ Yes (named / BYO URL) | Tunnel hostname with `/v1` appended                                              |
+| Z.AI, Thaura API keys                         | No       | Enable more models in the picker — `discursive set --zai-key` / `--thaura-key`      |
+| OpenRouter key                                | No       | [Peak-hour reroute](#-openrouter-peak-hour-reroute-only) only — `discursive set --openrouter-key` |
 
 
 
@@ -131,15 +136,40 @@ Reload Cursor: **Cmd+Shift+P → Reload Window**. You should see
 Change the model in Cursor's picker - no restart needed:
 
 
-| Model                          | Provider | Use                                        |
-| ------------------------------ | -------- | ------------------------------------------ |
-| `kimi-k3`                      | Moonshot | Planning / flagship                        |
-| `kimi-k2.7-code`               | Moonshot | Coding; always thinks                      |
-| `deepseek-v4-pro`              | DeepSeek | Hard execution                             |
-| `deepseek-flash`               | DeepSeek | Cheap execution; native vision             |
-| `glm-5.3`                      | Z.AI     | Planning; always thinks                    |
-| `glm-5.3-flash`                | Z.AI     | Cheap execution; 1M context; native vision |
-| `thaura`                       | Thaura   | Optional ethical AI provider               |
+| Model                          | Provider | Upstream ID             | Use                                                    |
+| ------------------------------ | -------- | ----------------------- | ------------------------------------------------------ |
+| `kimi-k3`                      | Moonshot | `kimi-k3`               | Planning / flagship; 1M context; configurable reasoning |
+| `kimi-k2.7-code`               | Moonshot | `kimi-k2.7-code`        | Coding; always thinks                                   |
+| `deepseek-v4-pro`              | DeepSeek | `deepseek-v4-pro`       | Hard execution; configurable reasoning                  |
+| `deepseek-flash`               | DeepSeek | `deepseek-flash`        | Cheap execution; native vision; configurable reasoning  |
+| `glm-5.3`                      | Z.AI     | `glm-5.3`               | Planning / flagship; always thinks; configurable reasoning |
+| `glm-5.3-flash`                | Z.AI     | `glm-5.3-flash`         | Cheap execution; 1M context; native vision             |
+| `thaura`                       | Thaura   | `thaura`                | Optional ethical AI provider                            |
+| `gpt-5-nano`                   | Thaura   | `thaura`                | Compat alias for `thaura`                               |
+
+**Backwards-compat aliases** (still resolved, but deprecated — they map real
+provider IDs to names in Cursor's built-in catalog, which caps context):
+
+| Alias                         | Routes to            | Note                                                                  |
+| ----------------------------- | -------------------- | --------------------------------------------------------------------- |
+| `gpt-4o`                      | `kimi-k3`            | Cursor assumes ~128k context; prefer `kimi-k3` (1M default)           |
+| `gpt-4o-mini`                 | `kimi-k2.7-code`     | Cursor assumes ~128k context; prefer `kimi-k2.7-code` (1M default)    |
+| `o1`                          | `deepseek-v4-pro`    | Cursor assumes ~200k context; prefer `deepseek-v4-pro` (1M default)   |
+| `o3-mini`                     | `deepseek-flash`     | Cursor assumes ~200k context; prefer `deepseek-flash` (1M default)    |
+| `deepseek-v41-flash-1017`     | `deepseek-flash`     | Compat alias                                                          |
+| `gpt-4.1-turbo`               | `glm-5.3`            | Cursor assumes ~200k context; prefer `glm-5.3` (1M default)           |
+| `gpt-4-turbo`                 | `glm-5.3`            | Cursor rewrites `gpt-4.1-turbo` → this client-side                    |
+| `gpt-4.1`                     | `glm-5.3-flash`      | Cursor assumes ~200k context; prefer `glm-5.3-flash` (1M default)     |
+| `glm-4.7`                     | `glm-5.3-flash`      | Legacy alias replaced by `glm-5.3-flash`                              |
+
+> **Why real IDs?** Model names Cursor doesn't recognize get a 1M-token
+> context budget; OpenAI-family aliases (`gpt-4o`, `o1`, `gpt-4.1-turbo`) hit
+> Cursor's own catalog caps (~128k–200k) and compress long chats early. Stick
+> to the real provider IDs in the first table.
+
+Models with configurable reasoning (`kimi-k3`, `deepseek-v4-pro`,
+`deepseek-flash`, `glm-5.3`, `glm-5.3-flash`) can be tuned from the dashboard
+**Model Controls** card. `kimi-k2.7-code` always thinks.
 
 
 
@@ -157,6 +187,16 @@ In Cursor Settings → Models: turn off "Override OpenAI API Key" and
 
 Cursor's cloud cannot reach `localhost` so a Cloudflare tunnel is needed to give the gateway a public HTTPS URL.
 
+### Tunnel modes
+
+| Mode    | How it works                                                                 | Agent-ready |
+| ------- | ---------------------------------------------------------------------------- | ----------- |
+| `named` | Default. Cloudflare Zero Trust named tunnel using your saved token.          | ✅ Yes       |
+| `none`  | Bring-your-own public HTTPS URL (Cloudflare or any proxy forwarding to `:4001`). | ✅ Yes       |
+| `quick` | TryCloudflare ephemeral URL, auto-detected on each start. URL changes on restart. | ⚠️ Not for Cursor cloud agents |
+
+### Named tunnel setup (default)
+
 1. Go to [Cloudflare Zero Trust → Tunnels](https://one.dash.cloudflare.com/)
 2. Click **Add a tunnel**, choose **Cloudflared**, give it a name
 3. Copy the tunnel token - paste into the Discursive wizard
@@ -169,8 +209,6 @@ Cursor's cloud cannot reach `localhost` so a Cloudflare tunnel is needed to give
 
 ---
 
-
-
 ## 📊 Usage Dashboard
 
 The gateway serves a local dashboard at `http://localhost:4002` (loopback only).
@@ -180,9 +218,16 @@ The dashboard runs automatically as part of the Go binary with `discursive start
   <img src=".github/img/usage-dashboard.png" alt="Usage Dashboard" width="900" />
 </p>
 
-- System health, reasoning effort, provider balances, MTD spend
-- Spend by period / model / provider; session browser
-- Model controls (compression toggle)
+- **System Health**: tunnel status, gateway key (hover `?` to copy), port, provider readiness
+- **Provider Balances**: live top-up balances (click a card to open the provider top-up page); 15-minute polling
+- **Month Projection**: projected month-end spend, factoring in the Z.AI flat subscription ($64/mo Pro plan)
+- **Month to Date**: MTD spend and token totals
+- **Spend by Period / Model / Provider**: charts with FX conversion (USD/EUR/CNY via Frankfurter, refreshed daily)
+- **Tool Compression**: summarizer cost and chars saved stats
+- **Model Controls**:
+  - Global toggle for tool-result compression (off by default; applies immediately, no restart)
+  - Per-model **Reasoning Effort** selectors and thinking toggles grouped by provider
+- **Sessions**: per-session browser with token and cost breakdowns
 
 > The dashboard is not exposed via the public tunnel.
 
@@ -194,14 +239,11 @@ The dashboard runs automatically as part of the Go binary with `discursive start
 
 > 💡 Models with configurable reasoning (`kimi-k3`, `deepseek-v4-pro`,
 > `deepseek-flash`, `glm-5.3`, `glm-5.3-flash`) can be tuned from
-> the dashboard **Reasoning Effort** card. `kimi-k2.7-code` always thinks.
-
-
+> the dashboard **Model Controls** card. `kimi-k2.7-code` always thinks.
 
 ### 🪻 [Z.AI](http://Z.AI) <!-- omit in toc -->
 
 GLM Coding Plan base URL: `https://api.z.ai/api/coding/paas/v4`.
-
 
 | API model ID    | Cache hit / MTok | Input / MTok | Output / MTok | Role                       |
 | --------------- | ---------------- | ------------ | ------------- | -------------------------- |
@@ -209,9 +251,13 @@ GLM Coding Plan base URL: `https://api.z.ai/api/coding/paas/v4`.
 | `glm-5.3-flash` | $0.015           | $0.075       | $0.25         | Budget; 1M context; vision |
 | `glm-4.6v`      | $0.03            | $0.12        | $0.27         | Vision worker (internal)   |
 
-
-Z.AI billing is points-based on the Coding Plan. `discursive usage` excludes Z.AI
-from MTD totals; subscription cost appears in the month projection.
+Z.AI billing is points-based on the Coding Plan ($64/mo Pro plan, used for month
+projection only). Usage is metered in plan credits with official multipliers
+(`glm-5.3`: 170/690/2400 per MTok cache-hit/input/output; `glm-5.3-flash`:
+56/230/800; `glm-4.6v`: 30/120/270) and billed at **50% of standard credit rate
+off-peak**. `discursive usage` excludes Z.AI from MTD USD totals; subscription
+cost appears in the month projection. Z.AI HTTP 429s are retried up to three
+times with short exponential backoff.
 
 - [Pricing](https://docs.z.ai/guides/overview/pricing) · [API docs](https://docs.z.ai/api-reference/introduction)
 
@@ -257,13 +303,16 @@ Peak hours (01:00–04:00 and 06:00–10:00 UTC, Monday–Friday) bill at 2× of
 
 Incubated by [Tech for Palestine](https://techforpalestine.org/).
 
+`gpt-5-nano` is a compatibility alias for `thaura`.
+
 - [API platform](https://thaura.ai/api-platform)
 
 
 
 ### 🔀 OpenRouter (Peak-hour reroute only) <!-- omit in toc -->
 
-If an OpenRouter key is configured, during provider peak billing, the gateway will swap to each model's OpenRouter twin.
+If an OpenRouter key is configured **and has remaining prepaid balance**, during
+provider peak billing the gateway swaps to each model's OpenRouter twin.
 
 Otherwise, traffic falls through to the direct provider and pays peak rates.
 
@@ -274,10 +323,10 @@ Otherwise, traffic falls through to the direct provider and pays peak rates.
 | Z.AI     | Mon–Fri 06:00–10:00 UTC                            | `glm-5.3` → `z-ai/glm-5.3`; `glm-5.3-flash` → `z-ai/glm-5.3-flash`                                                      |
 
 
-- Moonshot and Thaura never peak. **Outside peak hours OpenRouter is never used.**
-- No OpenRouter key (or zero credits)? 
-  - Traffic falls through to the direct provider and pays peak rates.
+- Moonshot and Thaura never peak. **Outside peak hours OpenRouter is never used** (hard send-time guard, even if a client bypasses the router).
+- No OpenRouter key (or zero credits)? Traffic falls through to the direct provider and pays peak rates.
 - Configure with `discursive set --openrouter-key`.
+- Set `DISCURSIVE_FORCE_PEAK=1` to simulate peak hours for testing.
 
 OpenRouter list pricing (no peak/off-peak tiers):
 
@@ -299,17 +348,22 @@ OpenRouter list pricing (no peak/off-peak tiers):
 All output is JSON on stdout - pipe through `jq`. Interactive prompts on stderr.
 
 
-| Command              | Description                                                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `discursive start`   | Start gateway (`--background`, `--subagent-router`, `--tunnel`, `--public-url`)                                                  |
-| `discursive stop`    | Stop background gateway                                                                                                          |
-| `discursive status`  | Config + runtime state (`--show-key` for full gateway key)                                                                       |
-| `discursive doctor`  | Health checks                                                                                                                    |
-| `discursive usage`   | Token + cost estimates (`--date`, `--session`, `--days`)                                                                         |
-| `discursive init`    | First-time setup wizard                                                                                                          |
-| `discursive set`     | `--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--tunnel-token`, `--public-url`, `--model` |
-| `discursive logs`    | Tail `gateway.log` (`-f`, `-n N`)                                                                                                |
-| `discursive version` | Print version                                                                                                                    |
+| Command                          | Description                                                                                                                                                                                    |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `discursive start`               | Start gateway (`--background`, `--subagent-router`, `--tunnel`, `--public-url`, `--log-level`)                                                                                                 |
+| `discursive stop`                | Stop background gateway                                                                                                                                                                        |
+| `discursive status`              | Config + runtime state (`--show-key` for full gateway key)                                                                                                                                     |
+| `discursive doctor`              | Health checks (keys, port, tunnel, cloudflared, log dir)                                                                                                                                       |
+| `discursive usage`               | Token + cost estimates (`--date`, `--session`, `--days`)                                                                                                                                       |
+| `discursive usage purge`         | Delete usage events older than `--max-age` (default `90d`; `--dry-run`)                                                                                                                        |
+| `discursive usage prune-snapshots` | Delete balance snapshots older than `--max-age` (default `90d`; `--dry-run`)                                                                                                                 |
+| `discursive init`                | First-time setup wizard (`--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--tunnel-token`, `--public-url`)                                               |
+| `discursive set`                 | `--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--tunnel-token`, `--public-url`, `--model`, `--rotate-gateway-key`, `--show-key`, `--clear <provider>` |
+| `discursive log-level`           | Show/change `DISCURSIVE_LOG_LEVEL` (`debug`, `info`, `warn`, `error`)                                                                                                                          |
+| `discursive logs`                | Tail `gateway.log` (`-f`, `-n N`)                                                                                                                                                              |
+| `discursive version`             | Print version                                                                                                                                                                                  |
+
+Global persistent flag: `--portable` (store data next to the executable).
 
 
 Run `discursive --help` for the full command tree.
@@ -355,15 +409,17 @@ The last user message determines whether the task is cheap enough for a flash mo
 | Request type                     | Action    | Downgrade target            |
 | -------------------------------- | --------- | --------------------------- |
 | Simple lookup / explanation      | downgrade | same provider's small model |
+| Summarization / synthesis        | downgrade | same provider's small model |
 | Code search / exploration        | downgrade | same provider's small model |
 | Structured extraction            | downgrade | same provider's small model |
 | Automation / mechanical work     | downgrade | same provider's small model |
+| Mechanical lint / lint-cleanup   | downgrade | same provider's small model |
 | Editing / refactoring            | keep      | original model              |
 | Complex reasoning / architecture | keep      | original model              |
 | Unknown / unclassified           | keep      | original model              |
 
 
-Downgrades use `config.SmallModelFor(provider)` - never cross-provider. 
+Downgrades use `config.SmallModelFor(provider)` - never cross-provider. Classification strips Cursor-injected XML boilerplate (viewed files, attachments, selections, summaries) so it reads the actual user prompt.
 
 **Examples:**
 
@@ -375,23 +431,47 @@ Downgrades use `config.SmallModelFor(provider)` - never cross-provider.
 
 ### ⚒️ Tool Result Compression
 
-Tool-result compression reduces upstream tokens in long agent sessions. 
+Tool-result compression reduces upstream tokens in long agent sessions. It is **off by default**.
 
 💡 Toggle from the usage dashboard (`http://127.0.0.1:4002` → **Model Controls**; no restart).
 
 - Tool output above **24,000 chars** (and **20,000+** aggregate across compressible
-messages) is summarized by the provider's small model. 
-- Below those thresholds, no summarizer call runs. 
-- Each compression adds ~1–3s latency. 
-- Results are cached by content hash with singleflight deduplication. 
+messages) is summarized by the provider's small model.
+- Below those thresholds, no summarizer call runs.
+- **Verbatim tools are never compressed:** file readers (`read`, `read_file`, …), search (`search`, `grep`, `find`), diffs (`diff`, `blame`), web fetches (`fetch_url`, `web_fetch`), and patches (`apply_patch`).
+- Each compression adds ~1–3s latency.
+- Results are cached by content hash (30-minute TTL) with singleflight deduplication.
 - On summarizer failure, content is truncated or returned unchanged (fail-open).
 
 
 
 ### 🤐 Terseness (always on)
 
-The gateway injects a terseness directive and lowers `max_tokens` per model on
-every request. Response content is never edited.
+The gateway injects a numbered terseness directive into the last system message and lowers `max_tokens` per model on every request. Response content is never edited.
+
+| Model | Output cap (tokens) |
+| ----- | ------------------- |
+| `deepseek-flash`, `kimi-k2.7-code`, `glm-5.3-flash` | 4096–8192 |
+| `deepseek-v4-pro`, `kimi-k3`, `glm-5.3`, `thaura` | 8192–16384 |
+
+The cap only ever lowers an explicit higher client value. Z.AI models also get an always-on English-only language pin to stop Chinese fallback drift.
+
+
+
+### 👁 Vision & Images
+
+- **Native vision passthrough** on `deepseek-flash`, `glm-5.3-flash`, and OpenRouter `z-ai/glm-5.3-flash` — images are sent as-is.
+- **Describer worker** for text-only models: images are described by a vision-capable model (`glm-4.6v` for Z.AI, `deepseek-flash` for DeepSeek, provider vision model for Moonshot/Thaura) and replaced with text before the chat call.
+- Descriptions are cached in memory (10-minute TTL) and persisted to SQLite (`usage/vision_cache.db`) by content hash.
+- Models without a configured vision key strip images with a visible system note; if the describer fails, a placeholder note keeps the conversation alive.
+
+
+
+### ⚡ Context Caching Optimization
+
+- For Moonshot, each request gets a `prompt_cache_key` (from the session id) to improve KV-cache hit rates.
+- Tools arrays are sorted by function name in place so cache prefixes stay stable across turns.
+- Usage records split cache-hit vs cache-miss prompt tokens for accurate billing.
 
 ---
 
@@ -425,9 +505,12 @@ See `discursive completion --help` for fish and PowerShell.
 | --------------------------------------- | -------------------------------- | -------------------- |
 | `DISCURSIVE_LOG_LEVEL`                  | Log verbosity                    | `info`               |
 | `DISCURSIVE_USAGE_IDLE`                 | Idle window before usage summary | `30s`                |
+| `DISCURSIVE_FORCE_PEAK`                 | Treat all peak-eligible models as in peak billing (testing) | unset |
 | `DISCURSIVE_OPENROUTER_SORT`            | OpenRouter `provider.sort`       | `throughput`         |
 | `DISCURSIVE_OPENROUTER_MAX_LATENCY_P90` | Soft p90 latency cap (seconds)   | `2.5`                |
 | `DISCURSIVE_OPENROUTER_IGNORE`          | Host slugs to skip               | `wafer,morph,venice` |
+
+Runtime data lives under the OS app data dir (`~/Library/Application Support/Discursive` on macOS, `$XDG_DATA_HOME/Discursive` or `~/.local/share/Discursive` on Linux), or next to the executable with `--portable`.
 
 
 ---
