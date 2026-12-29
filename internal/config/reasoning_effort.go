@@ -33,8 +33,8 @@ type ReasoningEffortSpec struct {
 // ReasoningEffortCatalog is the canonical list of models with configurable effort.
 //
 // DeepSeek options follow https://api-docs.deepseek.com/guides/thinking_mode :
-// thinking on/off plus reasoning_effort high|max only (low/medium/xhigh are
-// compatibility aliases normalized in NormalizeReasoningEffort).
+// thinking on/off plus reasoning_effort low|high|max (minimal/ultra and other
+// Cursor labels are compatibility aliases in NormalizeReasoningEffort).
 //
 // Kimi K3 options follow https://platform.kimi.ai/docs/guide/use-reasoning-effort :
 // low|high|max (API default is max; product default is low for cost).
@@ -57,15 +57,15 @@ func ReasoningEffortCatalog() []ReasoningEffortSpec {
 			Model:    ModelDeepSeekV4Pro,
 			Provider: ProviderDeepSeek,
 			Label:    "DeepSeek V4 Pro",
-			Options:  []string{EffortOff, "high", "max"},
-			Default:  EffortOff,
+			Options:  []string{"low", "high", "max"},
+			Default:  "high",
 		},
 		{
 			Model:    ModelDeepSeekFlash,
 			Provider: ProviderDeepSeek,
 			Label:    "DeepSeek Flash",
-			Options:  []string{EffortOff, "high", "max"},
-			Default:  EffortOff,
+			Options:  []string{"low", "high", "max"},
+			Default:  "high",
 		},
 		{
 			Model:    ModelZaiGLM53,
@@ -160,17 +160,22 @@ func normalizeZaiEffort(effort string) (string, error) {
 }
 
 // normalizeDeepSeekEffort maps DeepSeek effort values per official docs:
-// high|max are real; low|medium → high; xhigh → max; off disables thinking.
+// low|high|max are sent upstream; minimal→low, medium|xhigh→high, ultra→max;
+// none/off disables thinking.
 func normalizeDeepSeekEffort(effort string) (string, error) {
 	switch effort {
-	case EffortOff, "high", "max":
+	case EffortOff, "none":
+		return EffortOff, nil
+	case "low", "high", "max":
 		return effort, nil
-	case "low", "medium":
+	case "minimal":
+		return "low", nil
+	case "medium", "xhigh":
 		return "high", nil
-	case "xhigh":
+	case "ultra":
 		return "max", nil
 	default:
-		return "", fmt.Errorf("invalid reasoning effort %q for DeepSeek (want off|high|max)", effort)
+		return "", fmt.Errorf("invalid reasoning effort %q for DeepSeek (want off|low|high|max)", effort)
 	}
 }
 

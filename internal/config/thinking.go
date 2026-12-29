@@ -1,5 +1,7 @@
 package config
 
+import "strings"
+
 // ThinkingSpec describes one model row that uses the thinking
 // {type: enabled|disabled} on/off shape. This is distinct from the
 // reasoning_effort catalog (glm-5.3 / glm-5.3-flash / DeepSeek / Kimi K3).
@@ -12,10 +14,23 @@ type ThinkingSpec struct {
 }
 
 // ThinkingEnabledCatalog is the canonical list of models with a thinking
-// on/off toggle. Empty — Z.AI glm-5.3 and glm-5.3-flash always think
-// (reasoning_effort only); see ReasoningEffortCatalog.
+// on/off toggle (paired with reasoning_effort in ReasoningEffortCatalog).
+// Z.AI glm-5.3 family always thinks — effort only, no entry here.
 func ThinkingEnabledCatalog() []ThinkingSpec {
-	return nil
+	return []ThinkingSpec{
+		{
+			Model:    ModelDeepSeekV4Pro,
+			Provider: ProviderDeepSeek,
+			Label:    "DeepSeek V4 Pro",
+			Default:  false,
+		},
+		{
+			Model:    ModelDeepSeekFlash,
+			Provider: ProviderDeepSeek,
+			Label:    "DeepSeek Flash",
+			Default:  false,
+		},
+	}
 }
 
 // DefaultThinkingEnabled returns a fresh map of model → thinking-enabled default.
@@ -40,4 +55,53 @@ func NormalizeThinkingEnabledMap(in map[string]bool) map[string]bool {
 		}
 	}
 	return out
+}
+
+// SyncDeepSeekThinkingSettings migrates legacy reasoningEffort "off" into the
+// thinking toggle and keeps stored effort levels for when thinking is enabled.
+func SyncDeepSeekThinkingSettings(effort map[string]string, thinking map[string]bool) (map[string]string, map[string]bool) {
+	thinking = NormalizeThinkingEnabledMap(thinking)
+	for _, spec := range ThinkingEnabledCatalog() {
+		if spec.Provider != ProviderDeepSeek {
+			continue
+		}
+		raw := ""
+		if effort != nil {
+			raw = strings.TrimSpace(strings.ToLower(effort[spec.Model]))
+		}
+		if raw == EffortOff {
+			thinking[spec.Model] = false
+		}
+	}
+	outEffort := NormalizeReasoningEffortMap(effort)
+	for _, spec := range ThinkingEnabledCatalog() {
+		if spec.Provider != ProviderDeepSeek {
+			continue
+		}
+		if effort != nil && strings.TrimSpace(strings.ToLower(effort[spec.Model])) == EffortOff {
+			outEffort[spec.Model] = defaultEffortForModel(spec.Model)
+		}
+	}
+	return outEffort, thinking
+}
+
+// ThinkingEnabledForMap reports whether thinking is on for a catalog model.
+// Unknown models return false.
+func ThinkingEnabledForMap(model string, m map[string]bool) bool {
+	norm := NormalizeThinkingEnabledMap(m)
+	for _, spec := range ThinkingEnabledCatalog() {
+		if spec.Model == model {
+			return norm[model]
+		}
+	}
+	return false
+}
+
+func defaultEffortForModel(model string) string {
+	for _, spec := range ReasoningEffortCatalog() {
+		if spec.Model == model {
+			return spec.Default
+		}
+	}
+	return "high"
 }

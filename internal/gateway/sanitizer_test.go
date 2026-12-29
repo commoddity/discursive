@@ -8,13 +8,9 @@ import (
 )
 
 func testConfig() SanitizeConfig {
-	return SanitizeConfig{
-		SanitizeTools:              true,
-		InjectReasoningPlaceholder: true,
-		MaxTokensDefault:           defaultMaxTokens,
-		MaxTokensCap:               maxTokensCap,
-		ThinkingDisabled:           true,
-	}
+	cfg := DefaultSanitizeConfig()
+	cfg.ThinkingDisabled = true
+	return cfg
 }
 
 func TestSanitizeRequest_K3Thinking(t *testing.T) {
@@ -86,15 +82,19 @@ func TestSanitizeRequest_DeepSeekEffortFromConfig(t *testing.T) {
 		logEffort  string
 	}{
 		{name: "off", effort: "off", wantThink: "disabled", wantEffort: nil, logEffort: "off"},
+		{name: "low", effort: "low", wantThink: "enabled", wantEffort: "low", logEffort: "low"},
 		{name: "high", effort: "high", wantThink: "enabled", wantEffort: "high", logEffort: "high"},
 		{name: "max", effort: "max", wantThink: "enabled", wantEffort: "max", logEffort: "max"},
 		{name: "medium maps to high", effort: "medium", wantThink: "enabled", wantEffort: "high", logEffort: "high"},
-		{name: "xhigh maps to max", effort: "xhigh", wantThink: "enabled", wantEffort: "max", logEffort: "max"},
+		{name: "xhigh maps to high", effort: "xhigh", wantThink: "enabled", wantEffort: "high", logEffort: "high"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := testConfig()
 			cfg.EffortByModel = map[string]string{config.ModelDeepSeekV4Pro: tt.effort}
+			if tt.wantThink == "enabled" {
+				cfg.ThinkingEnabledByModel = map[string]bool{config.ModelDeepSeekV4Pro: true}
+			}
 			body := map[string]any{
 				"model":    "deepseek-v4-pro",
 				"messages": []any{map[string]any{"role": "user", "content": "hi"}},
@@ -164,6 +164,25 @@ func TestSanitizeRequest_K2EffortFromConfig(t *testing.T) {
 	}
 	if res.Effort != "on" {
 		t.Fatalf("Effort: %q", res.Effort)
+	}
+}
+
+func TestSanitizeRequest_DeepSeekFlashLowFromRequestBody(t *testing.T) {
+	body := map[string]any{
+		"model":            "deepseek-flash",
+		"messages":         []any{map[string]any{"role": "user", "content": "hi"}},
+		"reasoning_effort": "low",
+	}
+	res, err := SanitizeRequest(body, testConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	thinking, ok := res.Body["thinking"].(map[string]any)
+	if !ok || thinking["type"] != "enabled" {
+		t.Fatalf("thinking: %v", res.Body["thinking"])
+	}
+	if got, _ := res.Body["reasoning_effort"].(string); got != "low" {
+		t.Fatalf("reasoning_effort: %v want low", res.Body["reasoning_effort"])
 	}
 }
 

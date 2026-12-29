@@ -150,10 +150,9 @@ func isDeepSeekValidReasoningEffort(v any) bool {
 		return false
 	}
 	s = strings.TrimSpace(s)
-	// Official API values are high|max; low|medium|xhigh are compatibility aliases
-	// (mapped upstream by DeepSeek / by our normalizer before send).
+	// Official API values are low|high|max; other labels are normalized before send.
 	switch s {
-	case "high", "max", "low", "medium", "xhigh":
+	case "low", "high", "max":
 		return true
 	default:
 		return false

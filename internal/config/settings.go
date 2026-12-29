@@ -159,8 +159,7 @@ func Load(dataRoot string) (AppSettings, error) {
 	}
 	// Migrate legacy single compression toggle → tool compression.
 	s.normalizeCompressionFlags()
-	s.ReasoningEffort = NormalizeReasoningEffortMap(s.ReasoningEffort)
-	s.ThinkingEnabled = NormalizeThinkingEnabledMap(s.ThinkingEnabled)
+	s.ReasoningEffort, s.ThinkingEnabled = SyncDeepSeekThinkingSettings(s.ReasoningEffort, s.ThinkingEnabled)
 	s.SnapDefaultModelIfNeeded()
 	if err := s.EnsureGatewayKey(); err != nil {
 		return AppSettings{}, err

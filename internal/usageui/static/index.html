@@ -2374,6 +2374,14 @@
 
     // --- Model Controls (compression, reasoning effort, thinking) ---
     const PROVIDER_NAMES = { moonshot: 'Moonshot', deepseek: 'DeepSeek', thaura: 'Thaura', zai: 'Z.AI', openrouter: 'OpenRouter' };
+
+    function effortOptionLabel(value) {
+      if (value === 'off') return 'Off (no thinking)';
+      if (value === 'low' || value === 'high' || value === 'max') {
+        return value.charAt(0).toUpperCase() + value.slice(1);
+      }
+      return value;
+    }
     const EFFORT_DOC_URLS = {
       moonshot: 'https://platform.kimi.ai/docs/guide/use-reasoning-effort',
       deepseek: 'https://api-docs.deepseek.com/guides/thinking_mode',
@@ -2413,9 +2421,14 @@
       const sel = document.querySelector('select.effort-select[data-model="' + modelId + '"]');
       const btn = document.querySelector('button.effort-save-btn[data-model="' + modelId + '"]');
       if (!sel || !btn) return;
+      const thinkCb = document.getElementById('think-opt-' + modelId);
+      if (thinkCb && !thinkCb.checked) {
+        btn.disabled = true;
+        return;
+      }
       const saved = (window._effortSaved || {})[modelId];
       const dirty = sel.value !== saved;
-      btn.disabled = !dirty;
+      btn.disabled = sel.disabled || !dirty;
     }
 
     function wireEffortRowListeners() {
@@ -2447,14 +2460,23 @@
         const saveCls = 'effort-save-btn ' + (p.id || '');
         const rows = (p.models || []).map(m => {
           const opts = (m.options || []).map(o =>
-            '<option value="' + o + '"' + (o === m.effort ? ' selected' : '') + '>' + o + '</option>'
+            '<option value="' + o + '"' + (o === m.effort ? ' selected' : '') + '>' + effortOptionLabel(o) + '</option>'
           ).join('');
-          const thinkToggle = m.thinking !== undefined
-            ? '<label class="setting-toggle model-think-toggle" data-tip="Thinking on/off (GLM-4.7 family): enable deeper reasoning for higher-quality answers, at the cost of more tokens/time. Mechanical turns still force thinking off.">' +
-              '<input type="checkbox" id="think-opt-' + m.id + '"' + (!!m.thinking ? ' checked' : '') + ' onchange="saveModelThinking(\'' + m.id + '\')">' +
-              '<span class="setting-label">🧠 Think</span>' +
+          const hasThinkToggle = m.thinking !== undefined;
+          const thinkingOn = !hasThinkToggle || !!m.thinking;
+          const thinkTip = p.id === 'deepseek'
+            ? 'Thinking mode (DeepSeek): chain-of-thought reasoning before the answer. When off, reasoning_effort is not sent upstream.'
+            : 'Thinking on/off: enable deeper reasoning for higher-quality answers, at the cost of more tokens/time.';
+          const thinkToggle = hasThinkToggle
+            ? '<label class="setting-toggle model-think-toggle" data-tip="' + thinkTip + '">' +
+              '<input type="checkbox" id="think-opt-' + m.id + '"' + (!!m.thinking ? ' checked' : '') + ' onchange="onModelThinkingToggle(\'' + m.id + '\')">' +
+              '<span class="setting-label">Thinking</span>' +
               '</label>'
             : '';
+          const effortDisabled = hasThinkToggle && !thinkingOn;
+          const effortTip = effortDisabled
+            ? 'Enable thinking to choose reasoning effort (low / high / max).'
+            : 'Reasoning effort when thinking is enabled (DeepSeek: low, high, or max).';
           return '<div class="effort-row" data-model="' + m.id + '">' +
             '<div class="effort-model-head">' +
             '<div class="effort-model-label">' + (m.label || m.id) + '</div>' +
@@ -2462,8 +2484,8 @@
             '</div>' +
             '<div class="effort-model-actions">' +
             ((m.options && m.options.length)
-              ? '<span class="model-control-tag">Effort</span>' +
-                '<select class="time-select effort-select" data-model="' + m.id + '">' + opts + '</select>' +
+              ? '<span class="model-control-tag" data-tip="' + effortTip + '">Effort</span>' +
+                '<select class="time-select effort-select" data-model="' + m.id + '"' + (effortDisabled ? ' disabled' : '') + '>' + opts + '</select>' +
                 '<button class="' + saveCls + '" type="button" data-model="' + m.id + '" disabled onclick="saveModelEffort(\'' + m.id + '\')">Save</button>'
               : '<span class="model-control-tag">Thinking</span>') +
             '</div>' +
@@ -2619,7 +2641,17 @@
       });
     }
 
-    // --- Thinking on/off (GLM-4.7 family) ---
+    function onModelThinkingToggle(modelId) {
+      const thinkCb = document.getElementById('think-opt-' + modelId);
+      const sel = document.querySelector('select.effort-select[data-model="' + modelId + '"]');
+      if (sel && thinkCb) {
+        sel.disabled = !thinkCb.checked;
+        updateEffortSaveButton(modelId);
+      }
+      saveModelThinking(modelId);
+    }
+
+    // --- Thinking on/off (DeepSeek + legacy toggle-only rows) ---
     async function saveModelThinking(modelId) {
       const status = document.getElementById('model-controls-save-status');
       const cb = document.getElementById('think-opt-' + modelId);

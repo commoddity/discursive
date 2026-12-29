@@ -22,9 +22,12 @@ func TestNormalizeReasoningEffort(t *testing.T) {
 		{name: "ds off", model: ModelDeepSeekV4Pro, effort: "off", want: "off"},
 		{name: "ds high", model: ModelDeepSeekV4Pro, effort: "high", want: "high"},
 		{name: "ds max", model: ModelDeepSeekFlash, effort: "max", want: "max"},
-		{name: "ds low maps to high", model: ModelDeepSeekFlash, effort: "low", want: "high"},
+		{name: "ds low", model: ModelDeepSeekFlash, effort: "low", want: "low"},
+		{name: "ds minimal maps to low", model: ModelDeepSeekFlash, effort: "minimal", want: "low"},
 		{name: "ds medium maps to high", model: ModelDeepSeekV4Pro, effort: "medium", want: "high"},
-		{name: "ds xhigh maps to max", model: ModelDeepSeekV4Pro, effort: "xhigh", want: "max"},
+		{name: "ds xhigh maps to high", model: ModelDeepSeekV4Pro, effort: "xhigh", want: "high"},
+		{name: "ds ultra maps to max", model: ModelDeepSeekV4Pro, effort: "ultra", want: "max"},
+		{name: "ds none maps to off", model: ModelDeepSeekFlash, effort: "none", want: EffortOff},
 		{name: "ds garbage", model: ModelDeepSeekV4Pro, effort: "turbo", wantErr: true},
 		{name: "zai off maps to low", model: ModelZaiGLM53, effort: "off", want: "low"},
 		{name: "zai none maps to low", model: ModelZaiGLM53, effort: "none", want: "low"},
@@ -61,7 +64,7 @@ func TestNormalizeReasoningEffortMapDefaults(t *testing.T) {
 	if got[ModelKimiK3] != "low" {
 		t.Fatalf("k3 default: %q", got[ModelKimiK3])
 	}
-	if got[ModelDeepSeekV4Pro] != EffortOff {
+	if got[ModelDeepSeekV4Pro] != "high" {
 		t.Fatalf("pro default: %q", got[ModelDeepSeekV4Pro])
 	}
 	if got[ModelZaiGLM53] != "low" {

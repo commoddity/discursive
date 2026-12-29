@@ -15,8 +15,7 @@ type LiveSettings struct {
 
 // NewLiveSettings wraps settings loaded for a data root.
 func NewLiveSettings(dataRoot string, s AppSettings) *LiveSettings {
-	s.ReasoningEffort = NormalizeReasoningEffortMap(s.ReasoningEffort)
-	s.ThinkingEnabled = NormalizeThinkingEnabledMap(s.ThinkingEnabled)
+	s.ReasoningEffort, s.ThinkingEnabled = SyncDeepSeekThinkingSettings(s.ReasoningEffort, s.ThinkingEnabled)
 	return &LiveSettings{settings: s, dataRoot: dataRoot}
 }
 

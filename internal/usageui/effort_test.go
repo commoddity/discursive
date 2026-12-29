@@ -41,6 +41,7 @@ func TestReasoningEffortGetAndPut(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/reasoning-effort", srv.handleReasoningEffort)
+	mux.HandleFunc("/api/thinking-enabled", srv.handleThinkingEnabled)
 
 	t.Run("get defaults", func(t *testing.T) {
 		w := httptest.NewRecorder()
@@ -101,5 +102,73 @@ func TestReasoningEffortGetAndPut(t *testing.T) {
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("status %d", w.Code)
 		}
+	})
+
+	t.Run("deepseek flash thinking toggle", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/thinking-enabled", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d", w.Code)
+		}
+		var resp ThinkingResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, m := range resp.Models {
+			if m.ID == config.ModelDeepSeekFlash {
+				found = true
+				if m.Enabled {
+					t.Fatal("default thinking should be off")
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing deepseek-flash thinking row")
+		}
+	})
+
+	t.Run("deepseek flash low effort", func(t *testing.T) {
+		body, _ := json.Marshal(map[string]string{config.ModelDeepSeekFlash: "low"})
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, "/api/reasoning-effort", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", w.Code, w.Body.String())
+		}
+		if live.EffortFor(config.ModelDeepSeekFlash) != "low" {
+			t.Fatalf("live effort %q", live.EffortFor(config.ModelDeepSeekFlash))
+		}
+	})
+
+	t.Run("deepseek flash catalog options", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/reasoning-effort", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d", w.Code)
+		}
+		var resp ReasoningEffortResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range resp.Providers {
+			for _, m := range p.Models {
+				if m.ID != config.ModelDeepSeekFlash {
+					continue
+				}
+				want := []string{"low", "high", "max"}
+				if len(m.Options) != len(want) {
+					t.Fatalf("options %v want %v", m.Options, want)
+				}
+				for i := range want {
+					if m.Options[i] != want[i] {
+						t.Fatalf("options %v want %v", m.Options, want)
+					}
+				}
+				return
+			}
+		}
+		t.Fatal("missing deepseek-flash in reasoning-effort response")
 	})
 }

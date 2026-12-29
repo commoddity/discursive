@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/commoddity/discursive/internal/config"
 )
@@ -131,7 +132,11 @@ func SanitizeRequest(body map[string]any, cfg SanitizeConfig) (SanitizeResult, e
 }
 
 func applyThinkingPolicy(body map[string]any, route Route, cfg SanitizeConfig) {
-	effort := config.EffortForModel(cfg.EffortByModel, route.RealModel)
+	requestEffort := resolveRequestEffort(body, route.RealModel)
+	effort := requestEffort
+	if effort == "" {
+		effort = config.EffortForModel(cfg.EffortByModel, route.RealModel)
+	}
 	switch route.Policy {
 	case PolicyK3:
 		delete(body, "thinking")
@@ -144,20 +149,24 @@ func applyThinkingPolicy(body map[string]any, route Route, cfg SanitizeConfig) {
 		// K2.7 Code always thinks — no thinking off, no effort selector.
 		body["thinking"] = map[string]any{"type": "enabled"}
 	case PolicyDeepSeek:
+		if !deepSeekThinkingEnabled(route.RealModel, effort, requestEffort, cfg.ThinkingEnabledByModel) {
+			body["thinking"] = map[string]any{"type": "disabled"}
+			delete(body, "reasoning_effort")
+			break
+		}
 		if effort == "" || effort == config.EffortOff {
+			effort = config.EffortForModel(cfg.EffortByModel, route.RealModel)
+			if effort == "" || effort == config.EffortOff {
+				effort = "high"
+			}
+		}
+		norm, err := config.NormalizeReasoningEffort(route.RealModel, effort)
+		if err != nil || norm == config.EffortOff {
 			body["thinking"] = map[string]any{"type": "disabled"}
 			delete(body, "reasoning_effort")
 		} else {
-			// Docs: thinking enabled + reasoning_effort high|max only.
-			// low/medium → high, xhigh → max (compatibility aliases).
-			norm, err := config.NormalizeReasoningEffort(route.RealModel, effort)
-			if err != nil || norm == config.EffortOff {
-				body["thinking"] = map[string]any{"type": "disabled"}
-				delete(body, "reasoning_effort")
-			} else {
-				body["thinking"] = map[string]any{"type": "enabled"}
-				body["reasoning_effort"] = norm
-			}
+			body["thinking"] = map[string]any{"type": "enabled"}
+			body["reasoning_effort"] = norm
 		}
 	case PolicyThaura:
 		delete(body, "thinking")
@@ -171,6 +180,54 @@ func applyThinkingPolicy(body map[string]any, route Route, cfg SanitizeConfig) {
 		body["thinking"] = map[string]any{"type": "enabled"}
 		body["reasoning_effort"] = norm
 	}
+}
+
+func deepSeekThinkingEnabled(model, effort, requestEffort string, thinkingByModel map[string]bool) bool {
+	if requestEffort == config.EffortOff || requestEffort == "none" {
+		return false
+	}
+	if requestEffort == "low" || requestEffort == "high" || requestEffort == "max" {
+		return true
+	}
+	if config.ThinkingEnabledForMap(model, thinkingByModel) {
+		return true
+	}
+	for _, spec := range config.ThinkingEnabledCatalog() {
+		if spec.Model == model {
+			return false
+		}
+	}
+	if effort == config.EffortOff {
+		return false
+	}
+	return effort == "low" || effort == "high" || effort == "max"
+}
+
+// resolveRequestEffort reads per-request effort from Cursor (reasoning_effort or
+// reasoning.effort) and normalizes it when the model is in ReasoningEffortCatalog.
+func resolveRequestEffort(body map[string]any, model string) string {
+	if body == nil {
+		return ""
+	}
+	candidates := []string{}
+	if s, ok := body["reasoning_effort"].(string); ok {
+		candidates = append(candidates, s)
+	}
+	if reasoning, ok := body["reasoning"].(map[string]any); ok {
+		if s, ok := reasoning["effort"].(string); ok {
+			candidates = append(candidates, s)
+		}
+	}
+	for _, raw := range candidates {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if norm, err := config.NormalizeReasoningEffort(model, raw); err == nil {
+			return norm
+		}
+	}
+	return ""
 }
 
 // applyOpenRouterRouting injects OpenRouter provider routing (sort, ignore,
