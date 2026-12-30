@@ -14,17 +14,19 @@ import (
 )
 
 type setOptions struct {
-	moonshotKey   string
-	deepseekKey   string
-	thauraKey     string
-	zaiKey        string
-	openRouterKey string
-	tunnelToken   string
-	publicURL     string
-	rotateGateway bool
-	showKey       bool
-	model         string
-	clear         []string
+	moonshotKey            string
+	deepseekKey            string
+	thauraKey              string
+	zaiKey                 string
+	openRouterKey          string
+	openUncensoredKey      string
+	openUncensoredStrategy string
+	tunnelToken            string
+	publicURL              string
+	rotateGateway          bool
+	showKey                bool
+	model                  string
+	clear                  []string
 }
 
 // NewCmd returns the set subcommand.
@@ -47,6 +49,9 @@ func NewCmd(portable func() bool) *cobra.Command {
   discursive set --openrouter-key sk-or-xxx
   discursive set --clear openrouter
 
+  # OpenUncensored routing strategy (auto, cheapest, fastest, speed, random)
+  discursive set --openuncensored-strategy cheapest
+
   # Tunnel configuration
   discursive set --tunnel-token <token> --public-url https://my-host/v1
 
@@ -59,7 +64,7 @@ func NewCmd(portable func() bool) *cobra.Command {
 Omitting flags leaves the corresponding setting unchanged.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			_ = args
-			return runSet(portable, opts)
+			return runSet(portable, opts, cmd)
 		},
 	}
 
@@ -68,24 +73,26 @@ Omitting flags leaves the corresponding setting unchanged.`,
 	cmd.Flags().StringVar(&opts.thauraKey, "thaura-key", "", "Thaura AI API key")
 	cmd.Flags().StringVar(&opts.zaiKey, "zai-key", "", "Z.AI API key (coding plan)")
 	cmd.Flags().StringVar(&opts.openRouterKey, "openrouter-key", "", "OpenRouter API key (optional peak-hour fallback)")
+	cmd.Flags().StringVar(&opts.openUncensoredKey, "openuncensored-key", "", "OpenUncensored API key")
+	cmd.Flags().StringVar(&opts.openUncensoredStrategy, "openuncensored-strategy", "", "OpenUncensored routing strategy (default, speed, throughput, cost, random; empty uses the key default)")
 	cmd.Flags().StringVar(&opts.tunnelToken, "tunnel-token", "", "Cloudflare tunnel token")
 	cmd.Flags().StringVar(&opts.publicURL, "public-url", "", "public HTTPS base URL (https://<host>/v1)")
 	cmd.Flags().BoolVar(&opts.rotateGateway, "rotate-gateway-key", false, "generate a new gateway API key")
 	cmd.Flags().BoolVar(&opts.showKey, "show-key", false, "print the full gateway API key (default: masked)")
 	cmd.Flags().StringVar(&opts.model, "model", "", "alias or real model id")
-	cmd.Flags().StringArrayVar(&opts.clear, "clear", nil, "remove stored API key for provider (moonshot, deepseek, zai, thaura, openrouter); repeat flag for multiple")
+	cmd.Flags().StringArrayVar(&opts.clear, "clear", nil, "remove stored API key for provider (moonshot, deepseek, zai, thaura, openrouter, openuncensored); repeat flag for multiple")
 
 	_ = cmd.RegisterFlagCompletionFunc("model", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return util.CompleteModelIDs(toComplete), cobra.ShellCompDirectiveNoFileComp
 	})
 	_ = cmd.RegisterFlagCompletionFunc("clear", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		return []string{"moonshot", "deepseek", "zai", "thaura", "openrouter"}, cobra.ShellCompDirectiveNoFileComp
+		return []string{"moonshot", "deepseek", "zai", "thaura", "openrouter", "openuncensored"}, cobra.ShellCompDirectiveNoFileComp
 	})
 
 	return cmd
 }
 
-func runSet(portable func() bool, opts setOptions) error {
+func runSet(portable func() bool, opts setOptions, cmd *cobra.Command) error {
 	util.SetupLogger()
 
 	dataRoot, err := util.ResolveDataRoot(portable())
@@ -174,12 +181,41 @@ func runSet(portable func() bool, opts setOptions) error {
 		anySet = true
 	}
 
+	if opts.openUncensoredKey != "" {
+		plain := strings.TrimSpace(opts.openUncensoredKey)
+		if plain == "" {
+			return fmt.Errorf("empty openuncensored key")
+		}
+		if err := s.SetOpenUncensoredKey(dataRoot, plain); err != nil {
+			return err
+		}
+		slog.Info("saved upstream key",
+			"provider", "openuncensored",
+			"key_masked", crypto.MaskSecret(plain),
+		)
+		anySet = true
+	}
+
+	if cmd.Flags().Changed("openuncensored-strategy") {
+		strategy := strings.TrimSpace(opts.openUncensoredStrategy)
+		if strings.EqualFold(strategy, "none") || strings.EqualFold(strategy, "off") {
+			strategy = ""
+		}
+		norm, err := config.NormalizeOpenUncensoredRouting(config.OpenUncensoredRouting{Strategy: strategy})
+		if err != nil {
+			return err
+		}
+		s.OpenUncensoredRouting = norm
+		slog.Info("saved openuncensored routing", "strategy", norm.Strategy)
+		anySet = true
+	}
+
 	clearProviders, err := normalizeClearFlags(opts.clear)
 	if err != nil {
 		return err
 	}
 	keyMutation := opts.moonshotKey != "" || opts.deepseekKey != "" || opts.thauraKey != "" ||
-		opts.zaiKey != "" || opts.openRouterKey != "" || len(clearProviders) > 0
+		opts.zaiKey != "" || opts.openRouterKey != "" || opts.openUncensoredKey != "" || len(clearProviders) > 0
 	if err := applyClearFlags(&s, clearProviders, opts); err != nil {
 		return err
 	}
@@ -239,6 +275,7 @@ func runSet(portable func() bool, opts setOptions) error {
 			"has_thaura_key", s.HasThauraKey(),
 			"has_zai_key", s.HasZaiKey(),
 			"has_openrouter_key", s.HasOpenRouterKey(),
+			"has_openuncensored_key", s.HasOpenUncensoredKey(),
 		}
 		attrs = append(attrs, util.GatewayKeyLogAttrs(s.GatewayKey, opts.showKey)...)
 		slog.Info("rotated gateway key", attrs...)
@@ -246,11 +283,11 @@ func runSet(portable func() bool, opts setOptions) error {
 	}
 
 	if !anySet {
-		return fmt.Errorf("no flags provided; use --moonshot-key, --deepseek-key, --thaura-key, --zai-key, --openrouter-key, --clear, --tunnel-token, --public-url, --rotate-gateway-key, or --model")
+		return fmt.Errorf("no flags provided; use --moonshot-key, --deepseek-key, --thaura-key, --zai-key, --openrouter-key, --openuncensored-key, --openuncensored-strategy, --clear, --tunnel-token, --public-url, --rotate-gateway-key, or --model")
 	}
 
 	if keyMutation && !s.HasChatProviderKey() {
-		return fmt.Errorf("at least one chat provider key is required (moonshot, deepseek, zai, or thaura)")
+		return fmt.Errorf("at least one chat provider key is required (moonshot, deepseek, zai, thaura, or openuncensored)")
 	}
 
 	s.SnapDefaultModelIfNeeded()
@@ -319,6 +356,8 @@ func conflictsWithSet(p config.Provider, opts setOptions) bool {
 		return opts.thauraKey != ""
 	case config.ProviderOpenRouter:
 		return opts.openRouterKey != ""
+	case config.ProviderOpenUncensored:
+		return opts.openUncensoredKey != ""
 	default:
 		return false
 	}

@@ -175,6 +175,82 @@ func TestFetchDeepSeekBalance(t *testing.T) {
 	}
 }
 
+func TestFetchOpenUncensoredBalance(t *testing.T) {
+	tests := []struct {
+		name       string
+		getKey     func() (string, bool)
+		status     int
+		body       string
+		wantConf   bool
+		wantUSD    *float64
+		wantErrSub string
+	}{
+		{
+			name:     "no key source",
+			getKey:   nil,
+			wantConf: false,
+		},
+		{
+			name:     "key unset",
+			getKey:   func() (string, bool) { return "", false },
+			wantConf: false,
+		},
+		{
+			name:     "success",
+			getKey:   func() (string, bool) { return "ou-test", true },
+			status:   200,
+			body:     `{"object":"credits","data":{"remaining_usd":4.18,"balance_usd":4.2,"pending_usage_usd":0.02,"currency":"usd"}}`,
+			wantConf: true,
+			wantUSD:  floatPtr(4.18),
+		},
+		{
+			name:       "unauthorized",
+			getKey:     func() (string, bool) { return "ou-bad", true },
+			status:     401,
+			body:       `{"error":{"code":"invalid_api_key"}}`,
+			wantConf:   true,
+			wantErrSub: "unauthorized",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var client *http.Client
+			if tt.getKey != nil {
+				ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/v1/credits" && !strings.HasSuffix(r.URL.Path, "/credits") {
+						t.Errorf("unexpected path %s", r.URL.Path)
+					}
+					auth := r.Header.Get("Authorization")
+					if !strings.HasPrefix(auth, "Bearer ") {
+						t.Errorf("missing bearer auth")
+					}
+					w.WriteHeader(tt.status)
+					_, _ = w.Write([]byte(tt.body))
+				}))
+				defer ts.Close()
+				client = &http.Client{Transport: rewriteHost(ts.URL)}
+			}
+
+			got := fetchOpenUncensoredBalance(client, tt.getKey)
+			if got.Configured != tt.wantConf {
+				t.Fatalf("configured=%v want %v err=%q", got.Configured, tt.wantConf, got.Error)
+			}
+			if tt.wantUSD != nil {
+				if got.AvailableUSD == nil {
+					t.Fatalf("available_usd=nil want %v", *tt.wantUSD)
+				}
+				if diff := *got.AvailableUSD - *tt.wantUSD; diff > 0.001 || diff < -0.001 {
+					t.Fatalf("available_usd=%v want %v", *got.AvailableUSD, *tt.wantUSD)
+				}
+			}
+			if tt.wantErrSub != "" && !strings.Contains(got.Error, tt.wantErrSub) {
+				t.Fatalf("error=%q want substring %q", got.Error, tt.wantErrSub)
+			}
+		})
+	}
+}
+
 func TestHandleBalancesNoKeys(t *testing.T) {
 	srv := &Server{addr: "", store: testStore(t)}
 	req := httptest.NewRequest("GET", "/api/balances", nil)
@@ -187,7 +263,7 @@ func TestHandleBalancesNoKeys(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.Moonshot.Configured || resp.DeepSeek.Configured || resp.Zai.Configured {
+	if resp.Moonshot.Configured || resp.DeepSeek.Configured || resp.Zai.Configured || resp.OpenUncensored.Configured {
 		t.Fatalf("expected unconfigured: %+v", resp)
 	}
 }

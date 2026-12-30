@@ -18,6 +18,8 @@ func (s *AppSettings) ClearProviderKey(p Provider) {
 		s.ClearThauraKey()
 	case ProviderOpenRouter:
 		s.ClearOpenRouterKey()
+	case ProviderOpenUncensored:
+		s.ClearOpenUncensoredKey()
 	}
 }
 
@@ -34,8 +36,10 @@ func ParseClearProvider(name string) (Provider, error) {
 		return ProviderThaura, nil
 	case "openrouter", "or":
 		return ProviderOpenRouter, nil
+	case "openuncensored", "ou":
+		return ProviderOpenUncensored, nil
 	default:
-		return "", fmt.Errorf("unknown provider %q for --clear (use moonshot, deepseek, zai, thaura, or openrouter)", name)
+		return "", fmt.Errorf("unknown provider %q for --clear (use moonshot, deepseek, zai, thaura, openrouter, or openuncensored)", name)
 	}
 }
 
@@ -43,7 +47,7 @@ func ParseClearProvider(name string) (Provider, error) {
 // (not OpenRouter, which is peak fallback only).
 func IsChatProvider(p Provider) bool {
 	switch p {
-	case ProviderMoonshot, ProviderDeepSeek, ProviderZai, ProviderThaura:
+	case ProviderMoonshot, ProviderDeepSeek, ProviderZai, ProviderThaura, ProviderOpenUncensored:
 		return true
 	default:
 		return false

@@ -44,6 +44,12 @@ var providerCatalog = map[Provider]ProviderSpec{
 		VisionModel: "thaura",
 		HasPeak:     false,
 	},
+	ProviderOpenUncensored: {
+		BigModel:    ModelOpenUncensoredGLM54,
+		SmallModel:  ModelOpenUncensoredGLM53Flash,
+		VisionModel: ModelOpenUncensoredDeepSeekFlash,
+		HasPeak:     false,
+	},
 }
 
 // openRouterTwins maps real model ids to OpenRouter upstream ids for peak reroute.
@@ -127,6 +133,8 @@ func HasNativeVision(model string) bool {
 		return true
 	case ModelDeepSeekFlash:
 		return true
+	case ModelOpenUncensoredDeepSeekFlash:
+		return true
 	default:
 		return false
 	}
@@ -163,12 +171,13 @@ func ChatProviders() []Provider {
 		ProviderZai,
 		ProviderMoonshot,
 		ProviderThaura,
+		ProviderOpenUncensored,
 	}
 }
 
 // HasChatProviderKey reports whether at least one chat provider key is configured.
 func (s AppSettings) HasChatProviderKey() bool {
-	return s.HasMoonshotKey() || s.HasDeepSeekKey() || s.HasZaiKey() || s.HasThauraKey()
+	return s.HasMoonshotKey() || s.HasDeepSeekKey() || s.HasZaiKey() || s.HasThauraKey() || s.HasOpenUncensoredKey()
 }
 
 // IsProviderActive reports whether provider has a configured API key.
@@ -184,6 +193,8 @@ func (s AppSettings) IsProviderActive(p Provider) bool {
 		return s.HasThauraKey()
 	case ProviderOpenRouter:
 		return s.HasOpenRouterKey()
+	case ProviderOpenUncensored:
+		return s.HasOpenUncensoredKey()
 	default:
 		return false
 	}

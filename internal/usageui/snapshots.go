@@ -1,8 +1,8 @@
 // Package usageui — snapshot controller
 //
-// Periodically fetches provider balances (Moonshot, DeepSeek, Z.AI) and stores
-// 'sample' balance snapshots.  Thaura does not expose a balance API and is
-// skipped. A staleness watchdog backstops the periodic ticker so a provider
+// Periodically fetches provider balances (Moonshot, DeepSeek, Z.AI,
+// OpenUncensored) and stores 'sample' balance snapshots. Thaura does not
+// expose a balance API and is skipped. A staleness watchdog backstops the periodic ticker so a provider
 // never goes longer than snapshotInterval without a fresh sample.
 //
 // Confirmed spend per period is computed by the /api/balance-spend handler in
@@ -124,14 +124,14 @@ func (c *SnapshotController) captureOnce(ctx context.Context) {
 	now := time.Now().UTC()
 	log := c.log.With("ts", now.Format(time.RFC3339))
 
-	var moonUSD, moonTopped, dsUSD, dsTopped float64
-	var moonOK, dsOK bool
+	var moonUSD, moonTopped, dsUSD, dsTopped, ouUSD float64
+	var moonOK, dsOK, ouOK bool
 	var zaiCredits float64
 	var zaiOK bool
 
-	// Fetch all three in parallel for speed.
+	// Fetch all four in parallel for speed.
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 
 	go func() {
 		defer wg.Done()
@@ -177,6 +177,20 @@ func (c *SnapshotController) captureOnce(ctx context.Context) {
 		log.Warn("zai balance no amount", "err", bal.Error)
 	}()
 
+	go func() {
+		defer wg.Done()
+		if !c.providerConfigured(config.ProviderOpenUncensored) {
+			return
+		}
+		bal := fetchOpenUncensoredBalance(c.client, c.ks.OpenUncensored)
+		if bal.AvailableUSD != nil {
+			ouUSD = *bal.AvailableUSD
+			ouOK = true
+			return
+		}
+		log.Warn("openuncensored balance no USD", "err", bal.Error)
+	}()
+
 	wg.Wait()
 
 	now = time.Now().UTC() // grab a fresh timestamp after the fetches
@@ -190,6 +204,9 @@ func (c *SnapshotController) captureOnce(ctx context.Context) {
 	}
 	if zaiOK {
 		c.storeSnapshot(config.ProviderZai, samp, now, zaiCredits, "credits", 0, 0)
+	}
+	if ouOK {
+		c.storeSnapshot(config.ProviderOpenUncensored, samp, now, ouUSD, "USD", ouUSD, 0)
 	}
 }
 
@@ -217,7 +234,7 @@ func (c *SnapshotController) stalenessWatchdog(ctx context.Context) {
 // staleProvider reports whether any key-configured provider lacks a 'sample'
 // snapshot fresher than snapshotInterval.
 func (c *SnapshotController) staleProvider(ctx context.Context, now time.Time) bool {
-	providers := []config.Provider{config.ProviderMoonshot, config.ProviderDeepSeek, config.ProviderZai}
+	providers := []config.Provider{config.ProviderMoonshot, config.ProviderDeepSeek, config.ProviderZai, config.ProviderOpenUncensored}
 	for _, prov := range providers {
 		if !c.providerConfigured(prov) {
 			continue
@@ -243,6 +260,8 @@ func (c *SnapshotController) providerConfigured(prov config.Provider) bool {
 		get = c.ks.DeepSeek
 	case config.ProviderZai:
 		get = c.ks.Zai
+	case config.ProviderOpenUncensored:
+		get = c.ks.OpenUncensored
 	default:
 		return false
 	}

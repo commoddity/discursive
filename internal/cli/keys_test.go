@@ -38,6 +38,63 @@ func TestSetMoonshotKeyFromFlag(t *testing.T) {
 	}
 }
 
+func TestSetOpenUncensoredKeyFromFlag(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	cmd := NewRoot()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"set", "--openuncensored-key", "ou-cli-test-key"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if strings.Contains(out.String(), "ou-cli-test-key") {
+		t.Fatal("plaintext key in output")
+	}
+
+	dataRoot, err := config.DataRoot(config.ResolveOpts{Home: home})
+	if err != nil {
+		t.Fatalf("data root: %v", err)
+	}
+	s, err := config.Load(dataRoot)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !s.HasOpenUncensoredKey() {
+		t.Fatal("expected openuncensored key saved")
+	}
+}
+
+func TestSetOpenUncensoredStrategyFromFlag(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	cmd := NewRoot()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"set", "--openuncensored-strategy", "cheapest"})
+
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+
+	dataRoot, err := config.DataRoot(config.ResolveOpts{Home: home})
+	if err != nil {
+		t.Fatalf("data root: %v", err)
+	}
+	s, err := config.Load(dataRoot)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if s.OpenUncensoredRouting.Strategy != config.OUStrategyCost {
+		t.Fatalf("strategy=%q want %q", s.OpenUncensoredRouting.Strategy, config.OUStrategyCost)
+	}
+}
+
 func TestSetDeepSeekKeyFromFlag(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

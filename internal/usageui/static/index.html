@@ -26,6 +26,8 @@
       --zai-light: #f472b6;
       --openrouter: #0ea5e9;
       --openrouter-light: #7dd3fc;
+      --openuncensored: #fc744e;
+      --openuncensored-light: #fd9a7e;
     }
 
     * {
@@ -126,6 +128,8 @@
     .provider-zai-light { color: var(--zai-light); }
     .provider-openrouter { color: var(--openrouter); }
     .provider-openrouter-light { color: var(--openrouter-light); }
+    .provider-openuncensored { color: var(--openuncensored); }
+    .provider-openuncensored-light { color: var(--openuncensored-light); }
 
     .peak-indicator {
       display: inline-flex;
@@ -792,6 +796,10 @@
       color: var(--zai);
     }
 
+    .openuncensored {
+      color: var(--openuncensored);
+    }
+
     .usd {
       font-variant-numeric: tabular-nums;
       text-align: right !important;
@@ -1074,7 +1082,7 @@
 
     .effort-providers {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
       align-items: stretch;
     }
@@ -1135,6 +1143,10 @@
       border-color: rgba(37, 99, 235, 0.45);
     }
 
+    .effort-provider.openuncensored {
+      border-color: rgba(252, 116, 78, 0.45);
+    }
+
     .effort-provider-header {
       display: flex;
       align-items: center;
@@ -1163,13 +1175,16 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
     }
 
     .effort-model-label {
       font-size: 0.9rem;
       color: var(--text);
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      white-space: nowrap;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .effort-model-head {
@@ -1177,12 +1192,39 @@
       align-items: center;
       gap: 10px;
       min-width: 0;
+      flex: 1 1 12rem;
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+
+    .model-think-toggle {
+      flex-shrink: 0;
+      margin: 0;
+      padding: 4px 8px;
+      font-size: 0.82rem;
     }
 
     .effort-model-actions {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .ou-routing {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(252, 116, 78, 0.25);
+    }
+
+    .ou-routing-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .effort-select {
@@ -1251,6 +1293,17 @@
     .effort-save-btn.zai:hover:not(:disabled) {
       background: rgba(236, 72, 153, 0.22);
       border-color: rgba(236, 72, 153, 0.55);
+    }
+
+    .effort-save-btn.openuncensored {
+      color: var(--openuncensored-light);
+      border-color: rgba(252, 116, 78, 0.35);
+      background: rgba(252, 116, 78, 0.12);
+    }
+
+    .effort-save-btn.openuncensored:hover:not(:disabled) {
+      background: rgba(252, 116, 78, 0.22);
+      border-color: rgba(252, 116, 78, 0.55);
     }
 
     .effort-save-btn:disabled {
@@ -1566,10 +1619,10 @@
     <div class="period-summary" id="period-summary" style="display:none"></div>
     <div class="chart-legend" id="by-period-legend" style="display:none">
       <div class="chart-legend-item">
-        <div class="chart-legend-swatch" style="background:#2563eb"></div> Confirmed (Moonshot + DeepSeek)
+        <div class="chart-legend-swatch" style="background:#2563eb"></div> Confirmed (Moonshot + DeepSeek + OpenUncensored)
       </div>
       <div class="chart-legend-item">
-        <div class="chart-legend-swatch" style="background:#ec4899"></div> Estimated (Z.AI + Thaura)
+        <div class="chart-legend-swatch" style="background:#ec4899"></div> Estimated (Thaura)
       </div>
     </div>
     <div class="chart-box"><canvas id="chart-by-day"></canvas></div>
@@ -1834,8 +1887,8 @@
         hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
       });
     };
-    const PROVIDER_COLORS = { moonshot: '#7c3aed', deepseek: '#2563eb', thaura: '#059669', zai: '#ec4899', openrouter: '#0ea5e9' };
-    const PROVIDER_LIGHT = { moonshot: '#a78bfa', deepseek: '#60a5fa', thaura: '#34d399', zai: '#f472b6', openrouter: '#7dd3fc' };
+    const PROVIDER_COLORS = { moonshot: '#7c3aed', deepseek: '#2563eb', thaura: '#059669', zai: '#ec4899', openrouter: '#0ea5e9', openuncensored: '#fc744e' };
+    const PROVIDER_LIGHT = { moonshot: '#a78bfa', deepseek: '#60a5fa', thaura: '#34d399', zai: '#f472b6', openrouter: '#7dd3fc', openuncensored: '#fd9a7e' };
     function providerColor(p) { return PROVIDER_COLORS[p] || '#8b949e'; }
     function providerLight(p) { return PROVIDER_LIGHT[p] || '#c9d1d9'; }
     function providerClass(p) { return PROVIDER_COLORS[p] ? p : 'deepseek'; }
@@ -1852,6 +1905,9 @@
       'openrouter::deepseek/deepseek-v4.1-flash': '#7dd3fc',
       'openrouter::deepseek/deepseek-v4.1-flash-1214': '#7dd3fc',
       'openrouter::deepseek/deepseek-v4-pro-0813': '#0ea5e9',
+      'openuncensored::deepseek-v4.1-flash-1214-uncensored': '#fc744e',
+      'openuncensored::glm-5.3-flash-uncensored': '#fd9a7e',
+      'openuncensored::glm-5.4-uncensored': '#e85d3a',
     };
     function modelColor(provider, modelName) {
       const key = provider + '::' + modelName;
@@ -1874,6 +1930,7 @@
       thaura: '/static/thaura.png',
       zai: '/static/zai.svg',
       openrouter: '/static/openrouter.png',
+      openuncensored: '/static/open-uncensored.svg',
     };
 
     // Shared tooltip: shows cache hit & miss for the whole stacked bar with %.
@@ -1956,7 +2013,8 @@
       deepseek: 'https://api-docs.deepseek.com/quick_start/pricing',
       thaura: 'https://thaura.ai/pricing',
       zai: 'https://docs.z.ai/guides/overview/pricing',
-      openrouter: 'https://openrouter.ai/docs'
+      openrouter: 'https://openrouter.ai/docs',
+      openuncensored: 'https://openuncensored.com/docs'
     };
 
     // Provider top-up / pay console URLs (balance panel logo links)
@@ -1965,6 +2023,7 @@
       deepseek: 'https://platform.deepseek.com/top_up',
       zai: 'https://z.ai/manage-apikey/coding-plan/personal/usage',
       openrouter: 'https://openrouter.ai/settings/credits',
+      openuncensored: 'https://openuncensored.com/credits',
     };
 
     // Pricing per 1M tokens in USD (source: usage.mdc rules)
@@ -1996,6 +2055,11 @@
         'deepseek/deepseek-v4-pro-0813': { cache_hit: 0.022, input: 0.66, output: 1.98 },
         'z-ai/glm-5.3': { cache_hit: 0.26, input: 1.40, output: 4.40 },
         'z-ai/glm-5.3-flash': { cache_hit: 0.015, input: 0.075, output: 0.25 },
+      },
+      openuncensored: {
+        'deepseek-v4.1-flash-1214-uncensored': { cache_hit: 0.015, input: 0.33, output: 1.32 },
+        'glm-5.3-flash-uncensored': { cache_hit: 0.045, input: 0.11, output: 0.45 },
+        'glm-5.4-uncensored': { cache_hit: 0.26, input: 1.40, output: 4.40 },
       },
       zai: {
         // Credit-based pricing (credits per 1M tokens), from official Coding
@@ -2237,6 +2301,7 @@
           { id: 'deepseek', name: 'DeepSeek', logo: '/static/deepseek.svg', ok: h.has_deepseek_key },
           { id: 'moonshot', name: 'Moonshot', logo: '/static/moonshot.svg', ok: h.has_moonshot_key },
           { id: 'openrouter', name: 'OpenRouter', logo: '/static/openrouter.png', ok: h.has_openrouter_key },
+          { id: 'openuncensored', name: 'OpenUncensored', logo: '/static/open-uncensored.svg', ok: h.has_openuncensored_key },
         ];
         providers.innerHTML = provData.map(p =>
           '<div class="provider-indicator' + (p.ok ? ' enabled' : '') + '">' +
@@ -2373,7 +2438,7 @@
     }
 
     // --- Model Controls (compression, reasoning effort, thinking) ---
-    const PROVIDER_NAMES = { moonshot: 'Moonshot', deepseek: 'DeepSeek', thaura: 'Thaura', zai: 'Z.AI', openrouter: 'OpenRouter' };
+    const PROVIDER_NAMES = { moonshot: 'Moonshot', deepseek: 'DeepSeek', thaura: 'Thaura', zai: 'Z.AI', openrouter: 'OpenRouter', openuncensored: 'OpenUncensored' };
 
     function effortOptionLabel(value) {
       if (value === 'off') return 'Off (no thinking)';
@@ -2385,6 +2450,7 @@
     const EFFORT_DOC_URLS = {
       moonshot: 'https://platform.kimi.ai/docs/guide/use-reasoning-effort',
       deepseek: 'https://api-docs.deepseek.com/guides/thinking_mode',
+      openuncensored: 'https://openuncensored.com/docs',
     };
 
     function syncEffortSelectWidths() {
@@ -2466,7 +2532,9 @@
           const thinkingOn = !hasThinkToggle || !!m.thinking;
           const thinkTip = p.id === 'deepseek'
             ? 'Thinking mode (DeepSeek): chain-of-thought reasoning before the answer. When off, reasoning_effort is not sent upstream.'
-            : 'Thinking on/off: enable deeper reasoning for higher-quality answers, at the cost of more tokens/time.';
+            : (p.id === 'openuncensored'
+              ? 'Thinking mode (OpenUncensored): chain-of-thought reasoning before the answer. When off, reasoning_effort none is sent upstream.'
+              : 'Thinking on/off: enable deeper reasoning for higher-quality answers, at the cost of more tokens/time.');
           const thinkToggle = hasThinkToggle
             ? '<label class="setting-toggle model-think-toggle" data-tip="' + thinkTip + '">' +
               '<input type="checkbox" id="think-opt-' + m.id + '"' + (!!m.thinking ? ' checked' : '') + ' onchange="onModelThinkingToggle(\'' + m.id + '\')">' +
@@ -2491,23 +2559,77 @@
             '</div>' +
             '</div>';
         }).join('');
+        const routingHtml = p.id === 'openuncensored' ? ouRoutingHtml() : '';
         return '<div class="' + cls + '">' +
           '<div class="effort-provider-header">' + logoHtml + '</div>' +
           '<div class="effort-models">' + rows + '</div>' +
+          routingHtml +
           '</div>';
       }).join('');
       syncEffortSelectWidths();
       wireEffortRowListeners();
+      wireOURoutingListeners();
+    }
+
+    function ouRoutingHtml() {
+      const r = window._ouRouting || { strategy: '' };
+      const strategies = [
+        ['', 'Key default'],
+        ['default', 'Auto'],
+        ['cost', 'Cheapest'],
+        ['throughput', 'Fastest'],
+        ['speed', 'Speed'],
+        ['random', 'Random'],
+      ];
+      const opts = strategies.map(([v, label]) =>
+        '<option value="' + v + '"' + (v === (r.strategy || '') ? ' selected' : '') + '>' + label + '</option>'
+      ).join('');
+      return '<div class="ou-routing">' +
+        '<div class="ou-routing-row">' +
+        '<span class="model-control-tag" data-tip="OpenUncensored ranks hosts with this strategy. Key default leaves the credits-page preference in place. Auto is cheapest among hosts at least 100 tok/s.">Routing</span>' +
+        '<select class="time-select" id="ou-routing-strategy">' + opts + '</select>' +
+        '<button class="effort-save-btn openuncensored" type="button" id="ou-routing-save">Save</button>' +
+        '<span class="effort-save-status" id="ou-routing-status"></span>' +
+        '</div>' +
+        '</div>';
+    }
+
+    function wireOURoutingListeners() {
+      const btn = document.getElementById('ou-routing-save');
+      if (!btn) return;
+      btn.addEventListener('click', saveOURouting);
+    }
+
+    async function saveOURouting() {
+      const status = document.getElementById('ou-routing-status');
+      if (status) { status.className = 'effort-save-status'; status.textContent = 'Saving…'; }
+      try {
+        const body = {
+          strategy: (document.getElementById('ou-routing-strategy') || {}).value || '',
+        };
+        const r = await fetch('/api/openuncensored-routing', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!r.ok) throw new Error(await r.text() || (r.status + ' ' + r.statusText));
+        window._ouRouting = await r.json();
+        if (status) { status.className = 'effort-save-status ok'; status.textContent = 'Saved'; }
+      } catch (e) {
+        if (status) { status.className = 'effort-save-status err'; status.textContent = 'Error: ' + e.message; }
+      }
     }
 
     async function loadModelControls() {
       window._controls = null;
       try {
-        const [settings, effort, thinking] = await Promise.all([
+        const [settings, effort, thinking, ouRouting] = await Promise.all([
           api('/api/settings'),
           api('/api/reasoning-effort'),
           api('/api/thinking-enabled'),
+          api('/api/openuncensored-routing').catch(() => ({ strategy: '' })),
         ]);
+        window._ouRouting = ouRouting;
         document.getElementById('model-controls-loading').style.display = 'none';
         document.getElementById('model-controls-error').style.display = 'none';
         document.getElementById('model-controls-content').style.display = 'block';
@@ -2697,7 +2819,7 @@
         div.style.display = 'grid';
 
         // Blended MTD spend from /api/spend (local month start, daily buckets):
-        // confirmed = Moonshot + DeepSeek (billing confirmed), estimated = Z.AI + Thaura (token-estimated).
+        // confirmed = Moonshot + DeepSeek + OpenUncensored (billing confirmed), estimated = Thaura (token-estimated).
         let confirmedMtd = 0, estimatedMtd = 0;
         try {
           const now = new Date();
@@ -2712,7 +2834,7 @@
         const mtdCost = confirmedMtd + estimatedMtd;
 
         const mtdLabel = 'MTD Spend';
-        const mtdTooltip = 'Confirmed (Moonshot + DeepSeek, billing confirmed) plus Estimated (Thaura, token-estimated) for this month. Z.AI is excluded (flat-fee coding plan).';
+        const mtdTooltip = 'Confirmed (Moonshot + DeepSeek + OpenUncensored, billing confirmed) plus Estimated (Thaura, token-estimated) for this month. Z.AI is excluded (flat-fee coding plan).';
         const estMarker = estimatedMtd > 0
           ? ' <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500">includes ' + fmtMoney(estimatedMtd) + ' est.</span>'
           : '';
@@ -2920,7 +3042,7 @@
       // native `title` is plain-text only, so mark the card and position a custom
       // element instead (see wireZaiBalanceTip).
       const isZai = provider === 'zai';
-      const isTipProv = provider === 'moonshot' || provider === 'deepseek' || provider === 'openrouter';
+      const isTipProv = provider === 'moonshot' || provider === 'deepseek' || provider === 'openuncensored' || provider === 'openrouter';
       const blurCls = getBalancesVisible() ? '' : ' gw-key-blur';
       const tipClass = isZai ? ' zai-hover' : (isTipProv ? ' bal-tip-hover' : '');
       const glowClass = balancePeakGlowClass(provider, orUsable);
@@ -2989,7 +3111,7 @@
         document.getElementById('balances-error').style.display = 'none';
         const div = document.getElementById('balances-summary');
         const peakActive = isPeakFallbackActive(Date.now());
-        const order = ['zai', 'deepseek', 'moonshot', 'thaura', 'openrouter'];
+        const order = ['zai', 'deepseek', 'moonshot', 'thaura', 'openuncensored', 'openrouter'];
         let active = order.filter(id => data[id] && data[id].configured);
         const orUsable = openRouterPeakUsable(data.openrouter);
         if (peakActive) {
@@ -3086,7 +3208,7 @@
     }
 
     // Derive confirmed (balance-delta) spend per USD provider for the balance
-    // card tooltips from /api/spend. Returns { moonshot: {day,week,month}, deepseek: {...} }.
+    // card tooltips from /api/spend. Returns { moonshot, deepseek, openuncensored }.
     async function loadConfirmedSpendForCards() {
       const now = new Date();
       const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -3099,10 +3221,11 @@
       const perProv = (since) =>
         api('/api/spend?since=' + encodeURIComponent(since.toISOString()) + '&bucket=1d')
           .then((res) => {
-            const m = { moonshot: 0, deepseek: 0 };
+            const m = { moonshot: 0, deepseek: 0, openuncensored: 0 };
             for (const x of (res.buckets || [])) {
               m.moonshot += (x.moonshot || 0);
               m.deepseek += (x.deepseek || 0);
+              m.openuncensored += (x.openuncensored || 0);
             }
             return m;
           });
@@ -3112,10 +3235,11 @@
       return {
         moonshot: { day: d.moonshot, week: w.moonshot, month: mo.moonshot },
         deepseek: { day: d.deepseek, week: w.deepseek, month: mo.deepseek },
+        openuncensored: { day: d.openuncensored, week: w.openuncensored, month: mo.openuncensored },
       };
     }
 
-    // Confirmed-spend tooltip for USD balance cards (Moonshot, DeepSeek).
+    // Confirmed-spend tooltip for USD balance cards (Moonshot, DeepSeek, OpenUncensored).
     // Shows actual day/week/month spend derived from balance-snapshot deltas.
     function confirmedTipBody(provider) {
       if (provider === 'openrouter') {
@@ -3140,13 +3264,14 @@
           '<div class="ct-row" style="margin-top:6px"><span class="ct-label" style="font-size:0.65rem;color:var(--text-muted);font-weight:400">Peak-hour DeepSeek fallback only</span></div>';
       }
       const s = balanceSpend && balanceSpend[provider];
-      if (!s) return '<div class="ct-title">' + (provider.charAt(0).toUpperCase() + provider.slice(1)) + '</div><div class="ct-empt">No confirmed spend data yet — collecting snapshots</div>';
+      const tipName = PROVIDER_NAMES[provider] || provider;
+      if (!s) return '<div class="ct-title">' + tipName + '</div><div class="ct-empt">No confirmed spend data yet — collecting snapshots</div>';
 
       const row = (label, v) => {
         const val = v != null ? fmtMoney(v) : '—';
         return '<div class="ct-row"><span class="ct-label">' + label + '</span><span class="ct-value">' + val + '</span></div>';
       };
-      return '<div class="ct-title">' + (provider.charAt(0).toUpperCase() + provider.slice(1)) + ' confirmed spend</div>' +
+      return '<div class="ct-title">' + tipName + ' confirmed spend</div>' +
         row('Today', s.day) + row('This week', s.week) + row('This month', s.month);
     }
 
@@ -3186,8 +3311,8 @@
       const dayOfMonth = now.getDate(); // MTD is local — include today + prior zero days
       const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
 
-      // Blended MTD is the sum of confirmed (Moonshot + DeepSeek) and estimated
-      // (Z.AI + Thaura, token-estimated). Daily average is computed on this blended
+      // Blended MTD is the sum of confirmed (Moonshot + DeepSeek + OpenUncensored) and estimated
+      // (Thaura, token-estimated). Daily average is computed on this blended
       // total. The Z.AI flat monthly subscription is added only to the projection.
       const blendedMtdUsd = (confirmedMtd || 0) + (estimatedMtd || 0);
       const flatFee = (zaiFlatFeeUsd != null && zaiFlatFeeUsd > 0) ? zaiFlatFeeUsd : 0;
@@ -3233,7 +3358,7 @@
       // Build the tooltip text for the projection label.
       let tipText;
       if (projectedFrom === 'blended') {
-        tipText = 'Based on blended MTD spend — Confirmed (Moonshot + DeepSeek) and Estimated (Z.AI + Thaura, token-estimated) — extrapolated to ' +
+        tipText = 'Based on blended MTD spend — Confirmed (Moonshot + DeepSeek + OpenUncensored) and Estimated (Thaura, token-estimated) — extrapolated to ' +
           daysInMonth + ' days, plus Z.AI flat subscription of ' + fmtMoney(flatFee) + '.';
       } else {
         tipText = 'No MTD spend yet for this month. Projection shows only the Z.AI flat subscription of ' +
@@ -3677,7 +3802,7 @@
     }
 
     // --- By Provider ---
-    // Shows each provider's spend for the selected period. Moonshot/DeepSeek are
+    // Shows each provider's spend for the selected period. Moonshot/DeepSeek/OpenUncensored are
     // billing-confirmed; Z.AI/Thaura are token-estimated ("Est. USD").
     async function loadByProvider() {
       try {
@@ -3692,13 +3817,14 @@
         const spend = await api(url);
         const buckets = spend.buckets || [];
 
-        const order = ['moonshot', 'deepseek', 'openrouter', 'zai', 'thaura'];
-        const totals = { moonshot: 0, deepseek: 0, zai: 0, thaura: 0, openrouter: 0 };
+        const order = ['moonshot', 'deepseek', 'openrouter', 'zai', 'thaura', 'openuncensored'];
+        const totals = { moonshot: 0, deepseek: 0, zai: 0, thaura: 0, openrouter: 0, openuncensored: 0 };
         for (const b of buckets) {
           totals.moonshot += b.moonshot || 0;
           totals.deepseek += b.deepseek || 0;
           totals.thaura += b.thaura || 0;
           totals.openrouter += b.openrouter || 0;
+          totals.openuncensored += b.openuncensored || 0;
         }
         // Z.AI: visual USD from credits × (plan fee / monthly quota).
         try {
@@ -3748,13 +3874,13 @@
         let noteHtml = '';
         if (hasData && (totals.zai > 0 || totals.thaura > 0 || totals.openrouter > 0)) {
           noteHtml = '<div style="text-align:center;font-size:0.72rem;color:var(--text-muted);margin-top:6px">' +
-            'Includes est. USD (Thaura + OpenRouter). Z.AI is a visual plan-credit equivalent, not billed. Moonshot/DeepSeek are billing-confirmed.</div>';
+            'Includes est. USD (Thaura + OpenRouter). Z.AI is a visual plan-credit equivalent, not billed. Moonshot/DeepSeek/OpenUncensored are billing-confirmed.</div>';
         }
         document.getElementById('by-provider-note').innerHTML = noteHtml;
       } catch (e) { /* chart stays empty */ }
     }
 
-    // Tooltip for Spend by Provider: label confirmed (Moonshot/DeepSeek) vs est. (Z.AI/Thaura).
+    // Tooltip for Spend by Provider: label confirmed (Moonshot/DeepSeek/OpenUncensored) vs est. (Z.AI/Thaura).
     function makeProviderSpendTooltip(provs, totals) {
       return {
         mode: 'index',
@@ -3769,8 +3895,8 @@
           }
           const i = tooltip.dataPoints[0].dataIndex;
           const prov = provs[i];
-          const name = prov === 'openrouter' ? 'OpenRouter' : prov.charAt(0).toUpperCase() + prov.slice(1);
-          const isConfirmed = prov === 'moonshot' || prov === 'deepseek';
+          const name = PROVIDER_NAMES[prov] || prov;
+          const isConfirmed = prov === 'moonshot' || prov === 'deepseek' || prov === 'openuncensored';
           const isZaiVisual = prov === 'zai';
           const val = totals[prov] || 0;
 

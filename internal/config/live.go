@@ -169,6 +169,13 @@ func (l *LiveSettings) HasOpenRouterKey() bool {
 	return l.settings.HasOpenRouterKey()
 }
 
+// HasOpenUncensoredKey reports whether an OpenUncensored key is configured.
+func (l *LiveSettings) HasOpenUncensoredKey() bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.settings.HasOpenUncensoredKey()
+}
+
 // OpenRouterSort returns the live OpenRouter provider sort preference.
 func (l *LiveSettings) OpenRouterSort() string {
 	l.mu.RLock()
@@ -218,6 +225,13 @@ func (l *LiveSettings) GetOpenRouterKey() (*string, error) {
 	return l.settings.GetOpenRouterKey(l.dataRoot)
 }
 
+// GetOpenUncensoredKey decrypts the stored OpenUncensored key.
+func (l *LiveSettings) GetOpenUncensoredKey() (*string, error) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.settings.GetOpenUncensoredKey(l.dataRoot)
+}
+
 // GetTunnelToken decrypts the stored tunnel token.
 func (l *LiveSettings) GetTunnelToken() (*string, error) {
 	l.mu.RLock()
@@ -240,4 +254,26 @@ func cloneSettings(s AppSettings) AppSettings {
 		}
 	}
 	return out
+}
+
+// OpenUncensoredRouting returns the live OU router preference.
+func (l *LiveSettings) OpenUncensoredRouting() OpenUncensoredRouting {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return cloneSettings(l.settings).OpenUncensoredRouting
+}
+
+// SetOpenUncensoredRouting validates, applies, and persists OU routing.
+func (l *LiveSettings) SetOpenUncensoredRouting(r OpenUncensoredRouting) error {
+	norm, err := NormalizeOpenUncensoredRouting(r)
+	if err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.settings.OpenUncensoredRouting = norm
+	if err := Save(l.dataRoot, l.settings); err != nil {
+		return fmt.Errorf("save openuncensored routing: %w", err)
+	}
+	return nil
 }

@@ -47,16 +47,22 @@ func TestConfirmedSpendReport(t *testing.T) {
 					{Basis: "sample", CapturedAt: time.Date(2026, 8, 13, 23, 0, 0, 0, time.UTC), Amount: 50, Currency: "USD", USDAmount: 50},
 					{Basis: "sample", CapturedAt: time.Date(2026, 8, 14, 9, 0, 0, 0, time.UTC), Amount: 47, Currency: "USD", USDAmount: 47},
 				},
+				config.ProviderOpenUncensored: {
+					{Basis: "sample", CapturedAt: time.Date(2026, 7, 31, 23, 0, 0, 0, time.UTC), Amount: 20, Currency: "USD", USDAmount: 20},
+					{Basis: "sample", CapturedAt: time.Date(2026, 8, 13, 23, 0, 0, 0, time.UTC), Amount: 16, Currency: "USD", USDAmount: 16},
+					{Basis: "sample", CapturedAt: time.Date(2026, 8, 14, 9, 0, 0, 0, time.UTC), Amount: 14, Currency: "USD", USDAmount: 14},
+				},
 			},
 			want: map[config.Provider]want{
-				config.ProviderMoonshot: {mtd: 15, today: 5},
-				config.ProviderDeepSeek: {mtd: 3, today: 3},
-				config.ProviderZai:      {mtd: 0, today: 0},
-				config.ProviderThaura:   {mtd: 0, today: 0},
+				config.ProviderMoonshot:       {mtd: 15, today: 5},
+				config.ProviderDeepSeek:       {mtd: 3, today: 3},
+				config.ProviderZai:            {mtd: 0, today: 0},
+				config.ProviderThaura:         {mtd: 0, today: 0},
+				config.ProviderOpenUncensored: {mtd: 6, today: 2},
 			},
-			wantTotalMTD:   18,
+			wantTotalMTD:   24,
 			wantEstMTD:     0,
-			wantTotalToday: 8,
+			wantTotalToday: 10,
 		},
 		{
 			name: "confirmed plus estimated",
@@ -160,6 +166,8 @@ func TestConfirmedSpendReport(t *testing.T) {
 					prov = config.ProviderZai
 				case "Thaura":
 					prov = config.ProviderThaura
+				case "OpenUncensored":
+					prov = config.ProviderOpenUncensored
 				}
 				w := expect[prov]
 				if r.MTD != w.mtd {

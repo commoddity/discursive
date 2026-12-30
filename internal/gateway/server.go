@@ -332,6 +332,15 @@ func (s *Server) upstreamKey(provider config.Provider) (string, error) {
 			return "", fmt.Errorf("API key not configured for this model")
 		}
 		return *k, nil
+	case config.ProviderOpenUncensored:
+		k, err := s.settings.GetOpenUncensoredKey(s.cfg.DataRoot)
+		if err != nil {
+			return "", err
+		}
+		if k == nil || *k == "" {
+			return "", fmt.Errorf("API key not configured for this model")
+		}
+		return *k, nil
 	default:
 		return "", fmt.Errorf("unsupported model")
 	}
@@ -358,13 +367,17 @@ func (s *Server) compressContext(provider config.Provider, at time.Time) (Compre
 	if err != nil {
 		return CompressContext{}, err
 	}
-	return CompressContext{
+	cctx := CompressContext{
 		Provider:  routeProvider,
 		Model:     model,
 		ChatURL:   chatURL,
 		APIKey:    key,
 		SessionID: s.sessionID,
-	}, nil
+	}
+	if routeProvider == config.ProviderOpenUncensored {
+		cctx.Routing = s.sanitizeConfig().OpenUncensoredRouting.Body()
+	}
+	return cctx, nil
 }
 
 func newSessionID() string {
@@ -388,9 +401,11 @@ func (s *Server) sanitizeConfig() SanitizeConfig {
 	if s.live != nil {
 		scfg.EffortByModel = s.live.EffortMap()
 		scfg.ThinkingEnabledByModel = s.live.ThinkingEnabledMap()
+		scfg.OpenUncensoredRouting = s.live.OpenUncensoredRouting()
 	} else if s.settings != nil {
 		scfg.EffortByModel = config.NormalizeReasoningEffortMap(s.settings.ReasoningEffort)
 		scfg.ThinkingEnabledByModel = config.NormalizeThinkingEnabledMap(s.settings.ThinkingEnabled)
+		scfg.OpenUncensoredRouting = s.settings.OpenUncensoredRouting
 	}
 	return scfg
 }

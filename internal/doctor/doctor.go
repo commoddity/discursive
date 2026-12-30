@@ -79,7 +79,7 @@ func RunAll(settings config.AppSettings, dataRoot string) Report {
 			if settings.HasChatProviderKey() {
 				return ""
 			}
-			return "no chat provider API key saved (run discursive init and set at least one of Moonshot, DeepSeek, Z.AI, or Thaura)"
+			return "no chat provider API key saved (run discursive init and set at least one of Moonshot, DeepSeek, Z.AI, Thaura, or OpenUncensored)"
 		}(),
 	})
 
@@ -140,6 +140,18 @@ func RunAll(settings config.AppSettings, dataRoot string) Report {
 				return ""
 			}
 			return "optional: OpenRouter API key not saved (run set --openrouter-key for peak-hour reroute)"
+		}(),
+	})
+
+	// 3c. openuncensored_key_present
+	checks = append(checks, Check{
+		Name: "openuncensored_key_present",
+		OK:   settings.HasOpenUncensoredKey(),
+		Detail: func() string {
+			if settings.HasOpenUncensoredKey() {
+				return ""
+			}
+			return "optional: OpenUncensored API key not saved (run set --openuncensored-key to enable uncensored models)"
 		}(),
 	})
 

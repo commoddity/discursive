@@ -18,10 +18,11 @@ import (
 // KeySource supplies decrypted upstream API keys for balance checks.
 // Never log or return these to clients.
 type KeySource struct {
-	Moonshot   func() (string, bool) // key, ok
-	DeepSeek   func() (string, bool)
-	Zai        func() (string, bool)
-	OpenRouter func() (string, bool)
+	Moonshot       func() (string, bool) // key, ok
+	DeepSeek       func() (string, bool)
+	Zai            func() (string, bool)
+	OpenRouter     func() (string, bool)
+	OpenUncensored func() (string, bool)
 }
 
 // ProviderBalance is one provider's balance for the dashboard.
@@ -62,10 +63,11 @@ type CreditBucket struct {
 
 // BalancesResponse is the /api/balances payload.
 type BalancesResponse struct {
-	Moonshot   ProviderBalance `json:"moonshot"`
-	DeepSeek   ProviderBalance `json:"deepseek"`
-	Zai        ProviderBalance `json:"zai"`
-	OpenRouter ProviderBalance `json:"openrouter"`
+	Moonshot       ProviderBalance `json:"moonshot"`
+	DeepSeek       ProviderBalance `json:"deepseek"`
+	Zai            ProviderBalance `json:"zai"`
+	OpenRouter     ProviderBalance `json:"openrouter"`
+	OpenUncensored ProviderBalance `json:"openuncensored"`
 }
 
 type deepSeekBalanceInfo struct {
@@ -86,9 +88,9 @@ func (s *Server) handleBalances(w http.ResponseWriter, r *http.Request) {
 		client = &http.Client{Timeout: 8 * time.Second}
 	}
 
-	var moonshot, deepseek, zai, openrouter ProviderBalance
+	var moonshot, deepseek, zai, openrouter, openuncensored ProviderBalance
 	var wg sync.WaitGroup
-	wg.Add(4)
+	wg.Add(5)
 	go func() {
 		defer wg.Done()
 		moonshot = fetchMoonshotBalance(client, s.keySource.Moonshot)
@@ -105,13 +107,17 @@ func (s *Server) handleBalances(w http.ResponseWriter, r *http.Request) {
 		defer wg.Done()
 		openrouter = fetchOpenRouterBalance(client, s.keySource.OpenRouter)
 	}()
+	go func() {
+		defer wg.Done()
+		openuncensored = fetchOpenUncensoredBalance(client, s.keySource.OpenUncensored)
+	}()
 	wg.Wait()
 
 	if err := s.annotateZaiHourlyReset(&zai); err != nil {
 		slog.Debug("zai hourly reset estimate failed", "error", err.Error())
 	}
 
-	writeJSON(w, BalancesResponse{Moonshot: moonshot, DeepSeek: deepseek, Zai: zai, OpenRouter: openrouter})
+	writeJSON(w, BalancesResponse{Moonshot: moonshot, DeepSeek: deepseek, Zai: zai, OpenRouter: openrouter, OpenUncensored: openuncensored})
 }
 
 // zaiHourlyWindow is the rolling 5-hour Z.AI coding-plan credit window.
@@ -156,8 +162,9 @@ type PeriodSpend struct {
 // Only providers with USD-denominated balances are included; credit-based
 // providers (Z.AI) are omitted because credit spend is not convertible to USD.
 type BalanceSpendResponse struct {
-	Moonshot PeriodSpend `json:"moonshot"`
-	DeepSeek PeriodSpend `json:"deepseek"`
+	Moonshot       PeriodSpend `json:"moonshot"`
+	DeepSeek       PeriodSpend `json:"deepseek"`
+	OpenUncensored PeriodSpend `json:"openuncensored"`
 }
 
 func (s *Server) handleBalanceSpend(w http.ResponseWriter, r *http.Request) {
@@ -165,7 +172,7 @@ func (s *Server) handleBalanceSpend(w http.ResponseWriter, r *http.Request) {
 
 	var resp BalanceSpendResponse
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(3)
 
 	go func() {
 		defer wg.Done()
@@ -174,6 +181,10 @@ func (s *Server) handleBalanceSpend(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		defer wg.Done()
 		resp.DeepSeek = s.confirmedPeriodSpend(config.ProviderDeepSeek, now)
+	}()
+	go func() {
+		defer wg.Done()
+		resp.OpenUncensored = s.confirmedPeriodSpend(config.ProviderOpenUncensored, now)
 	}()
 	wg.Wait()
 
@@ -450,6 +461,44 @@ func fetchZaiBalance(client *http.Client, getKey func() (string, bool)) Provider
 		UsagePercent: &primary.Percentage,
 		Credits:      limits,
 	}
+}
+
+func fetchOpenUncensoredBalance(client *http.Client, getKey func() (string, bool)) ProviderBalance {
+	if getKey == nil {
+		return ProviderBalance{Configured: false}
+	}
+	key, ok := getKey()
+	if !ok || key == "" {
+		return ProviderBalance{Configured: false}
+	}
+	base, err := config.UpstreamBaseURL(config.ProviderOpenUncensored)
+	if err != nil {
+		return ProviderBalance{Configured: true, Error: "base url unavailable"}
+	}
+	url := strings.TrimRight(base, "/") + "/credits"
+
+	body, status, err := getJSON(client, url, key)
+	if err != nil {
+		return ProviderBalance{Configured: true, Error: err.Error()}
+	}
+	if status == http.StatusUnauthorized {
+		return ProviderBalance{Configured: true, Error: "unauthorized"}
+	}
+	if status != http.StatusOK {
+		return ProviderBalance{Configured: true, Error: fmt.Sprintf("upstream status %d", status)}
+	}
+
+	var resp struct {
+		Data struct {
+			RemainingUSD float64 `json:"remaining_usd"`
+			BalanceUSD   float64 `json:"balance_usd"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return ProviderBalance{Configured: true, Error: "invalid response"}
+	}
+	v := resp.Data.RemainingUSD
+	return ProviderBalance{Configured: true, AvailableUSD: &v, Amount: &v, Currency: "USD"}
 }
 
 func fetchOpenRouterBalance(client *http.Client, getKey func() (string, bool)) ProviderBalance {

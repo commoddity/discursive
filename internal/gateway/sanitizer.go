@@ -21,6 +21,7 @@ type SanitizeConfig struct {
 	OpenRouterSort             string            // provider.sort; empty omits sort
 	OpenRouterIgnore           []string          // provider.ignore slugs
 	OpenRouterMaxLatencyP90    float64           // preferred_max_latency.p90; 0 omits
+	OpenUncensoredRouting      config.OpenUncensoredRouting
 }
 
 // DefaultSanitizeConfig returns product defaults.
@@ -46,6 +47,13 @@ type SanitizeResult struct {
 	Model    string
 	Policy   ThinkingPolicy
 	Effort   string // effective reasoning effort sent upstream (or "n/a" / "off")
+	// CursorSent records request fields before sanitization so request logs can
+	// show exactly what Cursor sent alongside what the upstream provider receives.
+	CursorModel    string // model string Cursor sent
+	CursorEffort   string // raw reasoning_effort / reasoning.effort Cursor sent
+	ProviderModel  string // model string sent to the provider
+	ProviderThink  string // thinking.type sent to the provider (enabled|disabled|"")
+	ProviderEffort string // reasoning_effort sent to the provider ("" when omitted)
 }
 
 // SanitizeRequest applies the full sanitizer pipeline per gateway.mdc order.
@@ -68,6 +76,8 @@ func SanitizeRequest(body map[string]any, cfg SanitizeConfig) (SanitizeResult, e
 	if err != nil {
 		return SanitizeResult{}, err
 	}
+	cursorModel := requested
+	cursorEffort := rawRequestEffort(body)
 	body["model"] = route.RealModel
 
 	injectPlaceholder := cfg.InjectReasoningPlaceholder
@@ -81,6 +91,7 @@ func SanitizeRequest(body map[string]any, cfg SanitizeConfig) (SanitizeResult, e
 	const stripImages = false
 
 	applyThinkingPolicy(body, route, cfg)
+	applyOpenUncensoredRouting(body, route, cfg)
 	applyOpenRouterRouting(body, route, cfg)
 
 	if cfg.ForceNonStreaming {
@@ -123,19 +134,71 @@ func SanitizeRequest(body map[string]any, cfg SanitizeConfig) (SanitizeResult, e
 	}
 
 	return SanitizeResult{
-		Body:     body,
-		Provider: route.Provider,
-		Model:    route.RealModel,
-		Policy:   route.Policy,
-		Effort:   effectiveEffort(body, route),
+		Body:           body,
+		Provider:       route.Provider,
+		Model:          route.RealModel,
+		Policy:         route.Policy,
+		Effort:         effectiveEffort(body, route),
+		CursorModel:    cursorModel,
+		CursorEffort:   cursorEffort,
+		ProviderModel:  stringField(body, "model"),
+		ProviderThink:  providerThinkingType(body),
+		ProviderEffort: stringField(body, "reasoning_effort"),
 	}, nil
+}
+
+// gatewayLogAttrs builds the fields identifying what Cursor sent vs what the
+// upstream provider actually receives.
+func (r SanitizeResult) logAttrs() []any {
+	return []any{
+		"provider", string(r.Provider),
+		"cursor_model", r.CursorModel,
+		"cursor_effort", r.CursorEffort,
+		"provider_model", r.Model,
+		"provider_thinking", r.ProviderThink,
+		"provider_effort", r.Effort,
+	}
+}
+
+// rawRequestEffort returns the reasoning effort string Cursor sent, preferring
+// the top-level reasoning_effort and falling back to reasoning.effort.
+func rawRequestEffort(body map[string]any) string {
+	if body == nil {
+		return ""
+	}
+	if s := strings.TrimSpace(stringField(body, "reasoning_effort")); s != "" {
+		return s
+	}
+	if reasoning, ok := body["reasoning"].(map[string]any); ok {
+		if s := strings.TrimSpace(stringField(reasoning, "effort")); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// providerThinkingType reports the thinking.type field sent upstream, if any.
+func providerThinkingType(body map[string]any) string {
+	if body == nil {
+		return ""
+	}
+	if thinking, ok := body["thinking"].(map[string]any); ok {
+		if s, ok := thinking["type"].(string); ok {
+			return s
+		}
+	}
+	return ""
 }
 
 func applyThinkingPolicy(body map[string]any, route Route, cfg SanitizeConfig) {
 	requestEffort := resolveRequestEffort(body, route.RealModel)
-	effort := requestEffort
+	// Discursive dashboard controls are authoritative for every policy. Cursor's
+	// per-request effort is only a fallback when the dashboard has nothing set
+	// for this model (Cursor's BYOK path drops the picker value and sends its
+	// catalog default, so trusting it would override the user's UI choice).
+	effort := config.EffortForModel(cfg.EffortByModel, route.RealModel)
 	if effort == "" {
-		effort = config.EffortForModel(cfg.EffortByModel, route.RealModel)
+		effort = requestEffort
 	}
 	switch route.Policy {
 	case PolicyK3:
@@ -149,7 +212,10 @@ func applyThinkingPolicy(body map[string]any, route Route, cfg SanitizeConfig) {
 		// K2.7 Code always thinks — no thinking off, no effort selector.
 		body["thinking"] = map[string]any{"type": "enabled"}
 	case PolicyDeepSeek:
-		if !deepSeekThinkingEnabled(route.RealModel, effort, requestEffort, cfg.ThinkingEnabledByModel) {
+		// Dashboard settings are authoritative for DeepSeek. Cursor's request
+		// effort is only used when the dashboard has no entry for this model
+		// (effort is already set to requestEffort in that case above).
+		if !deepSeekThinkingEnabled(route.RealModel, effort, "", cfg.ThinkingEnabledByModel) {
 			body["thinking"] = map[string]any{"type": "disabled"}
 			delete(body, "reasoning_effort")
 			break
@@ -179,6 +245,26 @@ func applyThinkingPolicy(body map[string]any, route Route, cfg SanitizeConfig) {
 		}
 		body["thinking"] = map[string]any{"type": "enabled"}
 		body["reasoning_effort"] = norm
+	case PolicyOpenUncensored:
+		// OpenUncensored: reasoning_effort none switches thinking off
+		// (https://openuncensored.com/docs). UI toggle matches DeepSeek.
+		delete(body, "thinking")
+		if !deepSeekThinkingEnabled(route.RealModel, effort, "", cfg.ThinkingEnabledByModel) {
+			body["reasoning_effort"] = "none"
+			break
+		}
+		if effort == "" || effort == config.EffortOff {
+			effort = config.EffortForModel(cfg.EffortByModel, route.RealModel)
+			if effort == "" || effort == config.EffortOff {
+				effort = "high"
+			}
+		}
+		norm, err := config.NormalizeReasoningEffort(route.RealModel, effort)
+		if err != nil || norm == config.EffortOff {
+			body["reasoning_effort"] = "none"
+		} else {
+			body["reasoning_effort"] = norm
+		}
 	}
 }
 
@@ -209,6 +295,12 @@ func resolveRequestEffort(body map[string]any, model string) string {
 	if body == nil {
 		return ""
 	}
+	if providerThinkingType(body) == "disabled" {
+		if norm, err := config.NormalizeReasoningEffort(model, config.EffortOff); err == nil {
+			return norm
+		}
+		return config.EffortOff
+	}
 	candidates := []string{}
 	if s, ok := body["reasoning_effort"].(string); ok {
 		candidates = append(candidates, s)
@@ -228,6 +320,51 @@ func resolveRequestEffort(body map[string]any, model string) string {
 		}
 	}
 	return ""
+}
+
+// applyOpenUncensoredRouting injects OU router preferences. Non-OU routes drop
+// a leftover routing object so it is never forwarded to another provider.
+// Request routing wins over config; OpenRouter provider.sort fills strategy
+// when the body has none. Empty config leaves the key default in place.
+func applyOpenUncensoredRouting(body map[string]any, route Route, cfg SanitizeConfig) {
+	if body == nil {
+		return
+	}
+	if route.Provider != config.ProviderOpenUncensored {
+		delete(body, "routing")
+		return
+	}
+
+	routing, _ := body["routing"].(map[string]any)
+	if routing == nil {
+		routing = map[string]any{}
+	}
+
+	if stringField(routing, "strategy") == "" {
+		if pref, ok := body["provider"].(map[string]any); ok {
+			if mapped := config.OUStrategyFromOpenRouterSort(stringField(pref, "sort")); mapped != "" {
+				routing["strategy"] = mapped
+			}
+		}
+	}
+	if stringField(routing, "strategy") == "" && cfg.OpenUncensoredRouting.Strategy != "" {
+		routing["strategy"] = cfg.OpenUncensoredRouting.Strategy
+	}
+	if s := stringField(routing, "strategy"); s != "" {
+		if norm, err := config.NormalizeOUStrategy(s); err == nil {
+			routing["strategy"] = norm
+		}
+	}
+	// Host lists and fallbacks stay on OpenUncensored defaults.
+	delete(routing, "only")
+	delete(routing, "ignore")
+	delete(routing, "allow_fallbacks")
+
+	if stringField(routing, "strategy") == "" {
+		delete(body, "routing")
+		return
+	}
+	body["routing"] = map[string]any{"strategy": routing["strategy"]}
 }
 
 // applyOpenRouterRouting injects OpenRouter provider routing (sort, ignore,
@@ -302,6 +439,14 @@ func effectiveEffort(body map[string]any, route Route) string {
 			return s
 		}
 		return config.EffortOff
+	case PolicyOpenUncensored:
+		if s, ok := body["reasoning_effort"].(string); ok && s != "" {
+			if s == "none" {
+				return config.EffortOff
+			}
+			return s
+		}
+		return config.EffortOff
 	default:
 		return "n/a"
 	}
@@ -329,6 +474,10 @@ func stripUnsupportedParams(body map[string]any, route Route) {
 	case PolicyZai:
 		// Validate reasoning_effort if present — same normalization as DeepSeek.
 		if !isZaiValidReasoningEffort(body["reasoning_effort"]) {
+			delete(body, "reasoning_effort")
+		}
+	case PolicyOpenUncensored:
+		if !isOpenUncensoredValidReasoningEffort(body["reasoning_effort"]) {
 			delete(body, "reasoning_effort")
 		}
 	}

@@ -52,16 +52,17 @@ func newTestServer(t *testing.T) *Server {
 	store := testStore(t)
 	srv := &Server{addr: "", store: store}
 	srv.SetHealth(HealthInfo{
-		Version:        "0.0.0-test",
-		PID:            12345,
-		HasMoonshotKey: true,
-		HasDeepSeekKey: true,
-		HasThauraKey:   true,
-		HasZaiKey:      true,
-		TunnelMode:     "quick",
-		PublicURL:      "https://example.trycloudflare.com/v1",
-		LocalPort:      4001,
-		GatewayKey:     "sk-test-gateway-key-for-dashboard",
+		Version:              "0.0.0-test",
+		PID:                  12345,
+		HasMoonshotKey:       true,
+		HasDeepSeekKey:       true,
+		HasThauraKey:         true,
+		HasZaiKey:            true,
+		HasOpenUncensoredKey: true,
+		TunnelMode:           "quick",
+		PublicURL:            "https://example.trycloudflare.com/v1",
+		LocalPort:            4001,
+		GatewayKey:           "sk-test-gateway-key-for-dashboard",
 	})
 	return srv
 }
@@ -232,6 +233,9 @@ func TestAPIEndpoints(t *testing.T) {
 				}
 				if !h.HasZaiKey {
 					t.Fatal("expected has_zai_key")
+				}
+				if !h.HasOpenUncensoredKey {
+					t.Fatal("expected has_openuncensored_key")
 				}
 			},
 		})

@@ -9,21 +9,24 @@ import (
 
 func TestLoadSaveRoundTripBothKeys(t *testing.T) {
 	tests := []struct {
-		name         string
-		moonshot     string
-		deepseek     string
-		thaura       string
-		zai          string
-		wantMoonshot bool
-		wantDeepseek bool
-		wantThaura   bool
-		wantZai      bool
+		name           string
+		moonshot       string
+		deepseek       string
+		thaura         string
+		zai            string
+		openuncensored string
+		wantMoonshot   bool
+		wantDeepseek   bool
+		wantThaura     bool
+		wantZai        bool
+		wantOU         bool
 	}{
 		{name: "both_keys", moonshot: "sk-moon-aaa", deepseek: "sk-deep-bbb", wantMoonshot: true, wantDeepseek: true},
 		{name: "moonshot_only", moonshot: "sk-moon-only", wantMoonshot: true},
 		{name: "deepseek_only", deepseek: "sk-deep-only", wantDeepseek: true},
 		{name: "thaura_only", thaura: "sk-thaur-aaa", wantThaura: true},
 		{name: "zai_only", zai: "sk-zai-ccc", wantZai: true},
+		{name: "openuncensored_only", openuncensored: "ou-test-ddd", wantOU: true},
 		{name: "neither"},
 	}
 	for _, tt := range tests {
@@ -58,6 +61,11 @@ func TestLoadSaveRoundTripBothKeys(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tt.openuncensored != "" {
+				if err := s.SetOpenUncensoredKey(dataRoot, tt.openuncensored); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if err := Save(dataRoot, s); err != nil {
 				t.Fatal(err)
 			}
@@ -81,6 +89,9 @@ func TestLoadSaveRoundTripBothKeys(t *testing.T) {
 			if loaded.HasZaiKey() != tt.wantZai {
 				t.Fatalf("has zai=%v want %v", loaded.HasZaiKey(), tt.wantZai)
 			}
+			if loaded.HasOpenUncensoredKey() != tt.wantOU {
+				t.Fatalf("has openuncensored=%v want %v", loaded.HasOpenUncensoredKey(), tt.wantOU)
+			}
 
 			gotM, err := loaded.GetMoonshotKey(dataRoot)
 			if err != nil {
@@ -98,10 +109,15 @@ func TestLoadSaveRoundTripBothKeys(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			gotOU, err := loaded.GetOpenUncensoredKey(dataRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
 			assertOptional(t, gotM, tt.moonshot, tt.wantMoonshot)
 			assertOptional(t, gotD, tt.deepseek, tt.wantDeepseek)
 			assertOptional(t, gotT, tt.thaura, tt.wantThaura)
 			assertOptional(t, gotZ, tt.zai, tt.wantZai)
+			assertOptional(t, gotOU, tt.openuncensored, tt.wantOU)
 
 			if tt.moonshot != "" && loaded.MoonshotKeyEncrypted != nil {
 				if *loaded.MoonshotKeyEncrypted == base64.StdEncoding.EncodeToString([]byte(tt.moonshot)) {
@@ -121,6 +137,11 @@ func TestLoadSaveRoundTripBothKeys(t *testing.T) {
 			if tt.zai != "" && loaded.ZaiKeyEncrypted != nil {
 				if *loaded.ZaiKeyEncrypted == base64.StdEncoding.EncodeToString([]byte(tt.zai)) {
 					t.Fatal("zai ciphertext is plaintext base64")
+				}
+			}
+			if tt.openuncensored != "" && loaded.OpenUncensoredKeyEncrypted != nil {
+				if *loaded.OpenUncensoredKeyEncrypted == base64.StdEncoding.EncodeToString([]byte(tt.openuncensored)) {
+					t.Fatal("openuncensored ciphertext is plaintext base64")
 				}
 			}
 

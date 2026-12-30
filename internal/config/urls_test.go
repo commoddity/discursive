@@ -37,6 +37,11 @@ func TestUpstreamBaseURLDefaultsAndEnv(t *testing.T) {
 			want:     DefaultOpenRouterBaseURL,
 		},
 		{
+			name:     "openuncensored_default",
+			provider: ProviderOpenUncensored,
+			want:     DefaultOpenUncensoredBaseURL,
+		},
+		{
 			name:     "unknown_provider",
 			provider: Provider("openai"),
 			wantErr:  true,
@@ -92,6 +97,11 @@ func TestChatCompletionsURLNoDoubleV1(t *testing.T) {
 			name:     "openrouter_default",
 			provider: ProviderOpenRouter,
 			want:     "https://openrouter.ai/api/v1/chat/completions",
+		},
+		{
+			name:     "openuncensored_default",
+			provider: ProviderOpenUncensored,
+			want:     "https://api.openuncensored.com/v1/chat/completions",
 		},
 	}
 

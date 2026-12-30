@@ -323,6 +323,91 @@ func TestMissingDeepSeekKeyNoMoonshotFallback(t *testing.T) {
 	}
 }
 
+func TestProxyOpenUncensored(t *testing.T) {
+	dataRoot := t.TempDir()
+	settings := config.DefaultSettings()
+	if err := settings.EnsureGatewayKey(); err != nil {
+		t.Fatal(err)
+	}
+	if err := settings.SetOpenUncensoredKey(dataRoot, "ou-proxy-test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Save(dataRoot, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	var sawModel, sawPath, sawAuth, sawEffort string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sawPath = r.URL.Path
+		sawAuth = r.Header.Get("Authorization")
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		sawModel, _ = body["model"].(string)
+		sawEffort, _ = body["reasoning_effort"].(string)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(mockCompletion(config.ModelOpenUncensoredDeepSeekFlash))
+	}))
+	t.Cleanup(up.Close)
+
+	srv, err := gateway.NewServer(gateway.ServerConfig{
+		ListenAddr: "127.0.0.1:0",
+		GatewayKey: settings.GatewayKey,
+		DataRoot:   dataRoot,
+		Settings:   &settings,
+		HTTPClient: up.Client(),
+		ChatURLOverride: map[config.Provider]string{
+			config.ProviderOpenUncensored: up.URL + "/openuncensored/chat/completions",
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	t.Cleanup(func() { _ = srv.Shutdown(t.Context()) })
+
+	reqBody, _ := json.Marshal(map[string]any{
+		"model":    config.ModelOpenUncensoredDeepSeekFlash,
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	})
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/chat/completions", strings.NewReader(string(reqBody)))
+	req.Header.Set("Authorization", "Bearer "+settings.GatewayKey)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 200 {
+		t.Fatalf("status %d %s", res.StatusCode, body)
+	}
+	if sawAuth != "Bearer ou-proxy-test" {
+		t.Fatalf("upstream auth: %q", sawAuth)
+	}
+	if sawModel != config.ModelOpenUncensoredDeepSeekFlash {
+		t.Fatalf("upstream model %q", sawModel)
+	}
+	if !strings.Contains(sawPath, "openuncensored") {
+		t.Fatalf("path %q", sawPath)
+	}
+	if sawEffort != "none" {
+		t.Fatalf("default thinking off should send reasoning_effort none, got %q", sawEffort)
+	}
+
+	store, err := usage.NewStore(dataRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.LoadEvents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Provider != config.ProviderOpenUncensored {
+		t.Fatalf("events: %+v", events)
+	}
+}
+
 func TestProxyZai(t *testing.T) {
 	var sawPath string
 	env := setupEnv(t, "", "", "sk-zai", func(w http.ResponseWriter, r *http.Request) {

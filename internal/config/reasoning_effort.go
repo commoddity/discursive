@@ -7,14 +7,17 @@ import (
 
 // Real model IDs that expose configurable thinking / reasoning_effort.
 const (
-	ModelKimiK3                    = "kimi-k3"
-	ModelKimiK27                   = "kimi-k2.7-code"
-	ModelDeepSeekV4Pro             = "deepseek-v4-pro"
-	ModelDeepSeekFlash             = "deepseek-flash"
-	ModelZaiGLM53                  = "glm-5.3"
-	ModelZaiGLM53Flash             = "glm-5.3-flash"
-	ModelOpenRouterDeepSeekV4Flash = "deepseek/deepseek-v4.1-flash-1214"
-	ModelOpenRouterDeepSeekV4Pro   = "deepseek/deepseek-v4-pro-0813"
+	ModelKimiK3                      = "kimi-k3"
+	ModelKimiK27                     = "kimi-k2.7-code"
+	ModelDeepSeekV4Pro               = "deepseek-v4-pro"
+	ModelDeepSeekFlash               = "deepseek-flash"
+	ModelZaiGLM53                    = "glm-5.3"
+	ModelZaiGLM53Flash               = "glm-5.3-flash"
+	ModelOpenRouterDeepSeekV4Flash   = "deepseek/deepseek-v4.1-flash-1214"
+	ModelOpenRouterDeepSeekV4Pro     = "deepseek/deepseek-v4-pro-0813"
+	ModelOpenUncensoredDeepSeekFlash = "deepseek-v4.1-flash-1214-uncensored"
+	ModelOpenUncensoredGLM53Flash    = "glm-5.3-flash-uncensored"
+	ModelOpenUncensoredGLM54         = "glm-5.4-uncensored"
 )
 
 // EffortOff disables thinking (DeepSeek / Z.AI). Not used for Kimi (K3 and
@@ -81,6 +84,27 @@ func ReasoningEffortCatalog() []ReasoningEffortSpec {
 			Options:  []string{"low", "high", "max"},
 			Default:  "low",
 		},
+		{
+			Model:    ModelOpenUncensoredDeepSeekFlash,
+			Provider: ProviderOpenUncensored,
+			Label:    "DeepSeek V4.1 Flash Uncensored",
+			Options:  []string{"low", "high", "max"},
+			Default:  "high",
+		},
+		{
+			Model:    ModelOpenUncensoredGLM53Flash,
+			Provider: ProviderOpenUncensored,
+			Label:    "GLM 5.3 Flash Uncensored",
+			Options:  []string{"low", "high", "max"},
+			Default:  "high",
+		},
+		{
+			Model:    ModelOpenUncensoredGLM54,
+			Provider: ProviderOpenUncensored,
+			Label:    "GLM 5.4 Uncensored",
+			Options:  []string{"low", "high", "max"},
+			Default:  "high",
+		},
 	}
 }
 
@@ -117,7 +141,7 @@ func NormalizeReasoningEffort(model, effort string) (string, error) {
 		if spec.Model != model {
 			continue
 		}
-		if isDeepSeekModel(model) {
+		if isDeepSeekModel(model) || isOpenUncensoredModel(model) {
 			return normalizeDeepSeekEffort(effort)
 		}
 		if isZaiModel(model) {
@@ -139,6 +163,12 @@ func isDeepSeekModel(model string) bool {
 
 func isZaiModel(model string) bool {
 	return model == ModelZaiGLM53 || model == ModelZaiGLM53Flash
+}
+
+func isOpenUncensoredModel(model string) bool {
+	return model == ModelOpenUncensoredDeepSeekFlash ||
+		model == ModelOpenUncensoredGLM53Flash ||
+		model == ModelOpenUncensoredGLM54
 }
 
 // normalizeZaiEffort maps Z.AI effort values for glm-5.3 (always thinks):

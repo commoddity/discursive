@@ -19,6 +19,18 @@ func TestOptimize_PromptCacheKeyMoonshot(t *testing.T) {
 	}
 }
 
+func TestOptimize_PromptCacheKeyOpenUncensoredOmitted(t *testing.T) {
+	body := map[string]any{
+		"model":    config.ModelOpenUncensoredDeepSeekFlash,
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	}
+	cfg := OptimizeConfig{PromptCacheKey: "sess_test123"}
+	OptimizeRequest(SanitizeResult{Body: body, Provider: config.ProviderOpenUncensored, Model: config.ModelOpenUncensoredDeepSeekFlash}, cfg)
+	if _, ok := body["prompt_cache_key"]; ok {
+		t.Fatal("prompt_cache_key should not be present for OpenUncensored")
+	}
+}
+
 func TestOptimize_PromptCacheKeyDeepSeekOmitted(t *testing.T) {
 	body := map[string]any{
 		"model":    "deepseek-flash",

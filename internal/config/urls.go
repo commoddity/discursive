@@ -20,6 +20,8 @@ const (
 	ProviderZai Provider = "zai"
 	// ProviderOpenRouter identifies the OpenRouter API host.
 	ProviderOpenRouter Provider = "openrouter"
+	// ProviderOpenUncensored identifies the OpenUncensored API host.
+	ProviderOpenUncensored Provider = "openuncensored"
 )
 
 // Hardcoded upstream OpenAI-compatible API roots (no trailing slash).
@@ -70,17 +72,28 @@ const (
 //
 //	POST https://openrouter.ai/api/v1/chat/completions
 //
+// OpenUncensored
+// --------------
+// Docs: https://openuncensored.com/docs
+// OpenAI-compat base URL:
+//
+//	POST https://api.openuncensored.com/v1/chat/completions
+//
+// Thinking: reasoning_effort none switches thinking off; low|high|max when on.
+// Balance: GET https://api.openuncensored.com/v1/credits → data.remaining_usd
+//
 // Local OpenAI schema reference (do not vendor into the binary):
 // examples/openai-openapi/
 //
 // Join chat/completions via ChatCompletionsURL so Moonshot’s /v1 and DeepSeek’s
 // host root never become /v1/v1/….
 const (
-	DefaultMoonshotBaseURL   = "https://api.moonshot.ai/v1"
-	DefaultDeepSeekBaseURL   = "https://api.deepseek.com"
-	DefaultThauraBaseURL     = "https://backend.thaura.ai/v1"
-	DefaultZaiBaseURL        = "https://api.z.ai/api/coding/paas/v4"
-	DefaultOpenRouterBaseURL = "https://openrouter.ai/api/v1"
+	DefaultMoonshotBaseURL       = "https://api.moonshot.ai/v1"
+	DefaultDeepSeekBaseURL       = "https://api.deepseek.com"
+	DefaultThauraBaseURL         = "https://backend.thaura.ai/v1"
+	DefaultZaiBaseURL            = "https://api.z.ai/api/coding/paas/v4"
+	DefaultOpenRouterBaseURL     = "https://openrouter.ai/api/v1"
+	DefaultOpenUncensoredBaseURL = "https://api.openuncensored.com/v1"
 )
 
 // UpstreamBaseURL returns the OpenAI-compatible API root for provider.
@@ -96,6 +109,8 @@ func UpstreamBaseURL(provider Provider) (string, error) {
 		return DefaultZaiBaseURL, nil
 	case ProviderOpenRouter:
 		return DefaultOpenRouterBaseURL, nil
+	case ProviderOpenUncensored:
+		return DefaultOpenUncensoredBaseURL, nil
 	default:
 		return "", fmt.Errorf("unknown provider %q", provider)
 	}

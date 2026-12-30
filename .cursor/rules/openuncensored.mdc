@@ -1,0 +1,76 @@
+---
+description: OpenUncensored provider (models, API, pricing, sanitizer policy)
+globs: "**/gateway/alias.go,**/gateway/sanitizer.go,**/config/urls.go"
+alwaysApply: false
+---
+
+# OpenUncensored Rules
+
+OpenUncensored is an OpenAI-compatible router for uncensored models.
+Base URL `https://api.openuncensored.com/v1`. Docs: https://openuncensored.com/docs
+
+## Model table
+
+| Cursor alias | Real model | Description |
+| ------------ | ---------- | ----------- |
+| `deepseek-v4.1-flash-1214-uncensored` | `deepseek-v4.1-flash-1214-uncensored` | Uncensored DeepSeek V4.1 Flash 1214; 1M context; native vision; thinking toggle (**prefer**) |
+| `glm-5.3-flash-uncensored` | `glm-5.3-flash-uncensored` | Uncensored GLM 5.3 Flash; 1M context; text-only; thinking toggle (**prefer**) |
+| `glm-5.4-uncensored` | `glm-5.4-uncensored` | Uncensored GLM 5.4; 128K context; text-only; thinking toggle (**prefer**) |
+
+Use the real model IDs in Cursor. Cursor assumes 1M context for names it does not
+recognize; `glm-5.4-uncensored` is actually 128K, so long chats can compact late.
+
+## API key
+
+- Key field: `openUncensoredKeyEncrypted` in `config.AppSettings`
+- Set via: `discursive set --openuncensored-key <key>` or `--openuncensored-key` on `init`
+- Retrieved via: `settings.GetOpenUncensoredKey(dataRoot)`
+- Optional chat provider — the gateway works without it
+- Keys start with `ou-`
+
+## Pricing (USD per 1M tokens)
+
+Source: live model cards (first-party GPU list rates), verified 2026-12-30.
+
+| Model | Cache hit | Input | Output |
+| ----- | --------- | ----- | ------ |
+| `deepseek-v4.1-flash-1214-uncensored` | $0.015 | $0.33 | $1.32 |
+| `glm-5.3-flash-uncensored` | $0.045 | $0.11 | $0.45 |
+| `glm-5.4-uncensored` | $0.26 | $1.40 | $4.40 |
+
+Fallback hosts may bill a different listed price. Estimates use the first-party GPU card.
+
+## Sanitizer policy
+
+| Parameter | Action |
+| --------- | ------ |
+| `thinking` | Deleted. OpenUncensored thinking is controlled with `reasoning_effort` |
+| `reasoning_effort` | `none` when the dashboard thinking toggle is off; `low`\|`high`\|`max` when on |
+
+Apply `PolicyOpenUncensored` in `applyThinkingPolicy()` and `stripUnsupportedParams()`.
+Dashboard thinking toggle matches DeepSeek (`ThinkingEnabledCatalog` + effort selector).
+
+## Upstream config
+
+| Item | Value |
+| ---- | ----- |
+| Default URL | `https://api.openuncensored.com/v1` |
+| Docs | https://openuncensored.com/docs |
+| Credits | https://openuncensored.com/credits |
+| Balance | `GET /v1/credits` → `data.remaining_usd` |
+
+## Vision
+
+`deepseek-v4.1-flash-1214-uncensored` accepts `image_url` natively (`HasNativeVision`).
+GLM models are text-only; images are described by the DeepSeek uncensored model
+(`config.VisionModelFor(ProviderOpenUncensored)`).
+
+## Color (usage UI)
+
+| Provider | CSS variable | Hex |
+| -------- | ------------ | --- |
+| openuncensored | `--openuncensored` | `#fc744e` |
+
+Logo: `/static/open-uncensored.svg`
+
+<!-- last-verified: 2026-12 -->

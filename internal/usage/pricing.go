@@ -165,6 +165,20 @@ type openrouterRates struct {
 	cacheHit, input, output float64
 }
 
+// openUncensoredRates USD per 1M tokens (cache hit, input, output).
+// Source: live model cards at https://api.openuncensored.com/v1/models/{id}
+// Direct OpenUncensored GPU list rates (verified 2026-12-30). Fallback hosts
+// may bill a different listed price; estimates use the first-party GPU card.
+type openUncensoredRates struct {
+	cacheHit, input, output float64
+}
+
+var openUncensoredPricing = map[string]openUncensoredRates{
+	config.ModelOpenUncensoredDeepSeekFlash: {0.015, 0.33, 1.32},
+	config.ModelOpenUncensoredGLM53Flash:    {0.045, 0.11, 0.45},
+	config.ModelOpenUncensoredGLM54:         {0.26, 1.40, 4.40},
+}
+
 var openrouterPricing = map[string]openrouterRates{
 	config.ModelOpenRouterDeepSeekV4Flash: {0.003, 0.15, 0.6}, // V4.1-Flash-1214
 	"deepseek/deepseek-v4.1-flash":        {0.003, 0.15, 0.6}, // legacy peak id; historical usage
@@ -277,6 +291,15 @@ func EstimateUSDAt(provider config.Provider, model string, u UsageTokens, at tim
 		r, ok := openrouterPricing[model]
 		if !ok {
 			return 0, fmt.Errorf("%w: openrouter %q", ErrUnknownModel, model)
+		}
+		hit, miss := splitPrompt(u)
+		return perMillion(hit, r.cacheHit) +
+			perMillion(miss, r.input) +
+			perMillion(u.CompletionTokens, r.output), nil
+	case config.ProviderOpenUncensored:
+		r, ok := openUncensoredPricing[model]
+		if !ok {
+			return 0, fmt.Errorf("%w: openuncensored %q", ErrUnknownModel, model)
 		}
 		hit, miss := splitPrompt(u)
 		return perMillion(hit, r.cacheHit) +

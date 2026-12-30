@@ -35,8 +35,9 @@ func TestReasoningEffortGetAndPut(t *testing.T) {
 	srv := NewServer("127.0.0.1:0", store)
 	srv.SetLive(live)
 	srv.SetHealth(HealthInfo{
-		HasMoonshotKey: true,
-		HasDeepSeekKey: true,
+		HasMoonshotKey:       true,
+		HasDeepSeekKey:       true,
+		HasOpenUncensoredKey: true,
 	})
 
 	mux := http.NewServeMux()
@@ -170,5 +171,37 @@ func TestReasoningEffortGetAndPut(t *testing.T) {
 			}
 		}
 		t.Fatal("missing deepseek-flash in reasoning-effort response")
+	})
+
+	t.Run("openuncensored thinking toggle", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/thinking-enabled", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d", w.Code)
+		}
+		var resp ThinkingResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]bool{
+			config.ModelOpenUncensoredDeepSeekFlash: false,
+			config.ModelOpenUncensoredGLM53Flash:    false,
+			config.ModelOpenUncensoredGLM54:         false,
+		}
+		for _, m := range resp.Models {
+			if _, ok := want[m.ID]; !ok {
+				continue
+			}
+			if m.Enabled {
+				t.Fatalf("%s default thinking should be off", m.ID)
+			}
+			if m.Provider != string(config.ProviderOpenUncensored) {
+				t.Fatalf("%s provider %q", m.ID, m.Provider)
+			}
+			delete(want, m.ID)
+		}
+		if len(want) != 0 {
+			t.Fatalf("missing openuncensored thinking rows: %v", want)
+		}
 	})
 }

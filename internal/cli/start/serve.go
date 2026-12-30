@@ -45,6 +45,7 @@ func serveGateway(version, dataRoot string, settings config.AppSettings, subAgen
 		"has_thaura_key", live.HasThauraKey(),
 		"has_zai_key", live.HasZaiKey(),
 		"has_openrouter_key", live.HasOpenRouterKey(),
+		"has_openuncensored_key", live.HasOpenUncensoredKey(),
 		"gateway_key", snap.GatewayKey,
 		"session_id", srv.SessionID(),
 		"usage_ui_url", "http://127.0.0.1:4002",
@@ -118,17 +119,18 @@ func startUsageUI(version string, srv *gateway.Server, live *config.LiveSettings
 	uiSrv := usageui.NewServer("127.0.0.1:4002", srv.Store())
 	uiSrv.SetLive(live)
 	uiSrv.SetHealth(usageui.HealthInfo{
-		Version:          version,
-		PID:              os.Getpid(),
-		HasMoonshotKey:   live.HasMoonshotKey(),
-		HasDeepSeekKey:   live.HasDeepSeekKey(),
-		HasThauraKey:     live.HasThauraKey(),
-		HasZaiKey:        live.HasZaiKey(),
-		HasOpenRouterKey: live.HasOpenRouterKey(),
-		TunnelMode:       config.NormalizeTunnelMode(snap.TunnelMode),
-		PublicURL:        publicURL,
-		LocalPort:        int(snap.LocalPort),
-		GatewayKey:       snap.GatewayKey,
+		Version:              version,
+		PID:                  os.Getpid(),
+		HasMoonshotKey:       live.HasMoonshotKey(),
+		HasDeepSeekKey:       live.HasDeepSeekKey(),
+		HasThauraKey:         live.HasThauraKey(),
+		HasZaiKey:            live.HasZaiKey(),
+		HasOpenRouterKey:     live.HasOpenRouterKey(),
+		HasOpenUncensoredKey: live.HasOpenUncensoredKey(),
+		TunnelMode:           config.NormalizeTunnelMode(snap.TunnelMode),
+		PublicURL:            publicURL,
+		LocalPort:            int(snap.LocalPort),
+		GatewayKey:           snap.GatewayKey,
 	})
 	uiSrv.SetKeySource(usageui.KeySource{
 		Moonshot: func() (string, bool) {
@@ -154,6 +156,13 @@ func startUsageUI(version string, srv *gateway.Server, live *config.LiveSettings
 		},
 		OpenRouter: func() (string, bool) {
 			k, err := live.GetOpenRouterKey()
+			if err != nil || k == nil || *k == "" {
+				return "", false
+			}
+			return *k, true
+		},
+		OpenUncensored: func() (string, bool) {
+			k, err := live.GetOpenUncensoredKey()
 			if err != nil || k == nil || *k == "" {
 				return "", false
 			}

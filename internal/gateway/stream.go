@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -477,6 +478,27 @@ func cloneMapDeep(m map[string]any) map[string]any {
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return cloneMap(m)
+	}
+	return out
+}
+
+// summarizeIncomingBody returns the top-level fields of an incoming Cursor
+// request with messages/tools elided, so operators can see how Cursor encodes
+// per-request toggles such as thinking/reasoning effort without dumping the
+// full conversation.
+func summarizeIncomingBody(body map[string]any) map[string]any {
+	out := make(map[string]any, len(body))
+	for k, v := range body {
+		switch k {
+		case "messages", "input", "tools":
+			if arr, ok := v.([]any); ok {
+				out[k] = fmt.Sprintf("<%d items>", len(arr))
+				continue
+			}
+			out[k] = v
+		default:
+			out[k] = v
+		}
 	}
 	return out
 }

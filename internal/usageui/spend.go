@@ -1,4 +1,4 @@
-// Spend endpoint: blends confirmed (balance-delta) spend for Moonshot/DeepSeek
+// Spend endpoint: blends confirmed (balance-delta) spend for Moonshot/DeepSeek/OpenUncensored
 // with estimated (usage-table) spend for Z.AI/Thaura/OpenRouter into one per-bucket series.
 package usageui
 
@@ -20,21 +20,22 @@ type SpendBucketResponse struct {
 }
 
 // SpendBucket is one time bucket's spend split by provider. Confirmed =
-// moonshot+deepseek (balance-derived); Estimated = thaura/openrouter
+// moonshot+deepseek+openuncensored (balance-derived); Estimated = thaura/openrouter
 // (usage-derived).
 // Z.AI is deliberately excluded from headline spend totals: it is a flat-fee
 // GLM Coding Plan (credit-based, not real per-token money), so its token
 // estimate must never inflate the spend number. Z.AI usage is surfaced
 // separately in its own balance/credits card.
 type SpendBucket struct {
-	Bucket     string  `json:"bucket"`
-	Confirmed  float64 `json:"confirmed"`
-	Estimated  float64 `json:"estimated"`
-	Moonshot   float64 `json:"moonshot"`
-	DeepSeek   float64 `json:"deepseek"`
-	Zai        float64 `json:"zai"`
-	Thaura     float64 `json:"thaura"`
-	OpenRouter float64 `json:"openrouter"`
+	Bucket         string  `json:"bucket"`
+	Confirmed      float64 `json:"confirmed"`
+	Estimated      float64 `json:"estimated"`
+	Moonshot       float64 `json:"moonshot"`
+	DeepSeek       float64 `json:"deepseek"`
+	Zai            float64 `json:"zai"`
+	Thaura         float64 `json:"thaura"`
+	OpenRouter     float64 `json:"openrouter"`
+	OpenUncensored float64 `json:"openuncensored"`
 }
 
 // fxUSDPerCNY is the CNY-per-USD rate used to derive confirmed CNY spend.
@@ -65,9 +66,9 @@ func (s *Server) handleSpend(w http.ResponseWriter, r *http.Request) {
 
 	bucketMins := parseBucketParam(r)
 
-	// Confirmed spend (balance deltas) for Moonshot + DeepSeek.
+	// Confirmed spend (balance deltas) for Moonshot + DeepSeek + OpenUncensored.
 	confirmed := make(map[string]SpendBucket)
-	for _, prov := range []config.Provider{config.ProviderMoonshot, config.ProviderDeepSeek} {
+	for _, prov := range []config.Provider{config.ProviderMoonshot, config.ProviderDeepSeek, config.ProviderOpenUncensored} {
 		points, err := s.store.SampleSeries(prov, since.Add(-24*time.Hour))
 		if err != nil {
 			slog.Warn("spend sample series failed", "provider", prov, "err", err)
@@ -80,13 +81,15 @@ func (s *Server) handleSpend(w http.ResponseWriter, r *http.Request) {
 			key := spendBucketKey(d.At, bucketMins)
 			b := confirmed[key]
 			b.Bucket = key
-			if prov == config.ProviderMoonshot {
+			switch prov {
+			case config.ProviderMoonshot:
 				b.Moonshot += d.USD
-				b.Confirmed += d.USD
-			} else {
+			case config.ProviderDeepSeek:
 				b.DeepSeek += d.USD
-				b.Confirmed += d.USD
+			case config.ProviderOpenUncensored:
+				b.OpenUncensored += d.USD
 			}
+			b.Confirmed += d.USD
 			confirmed[key] = b
 		}
 	}
@@ -146,11 +149,17 @@ func (s *Server) handleSpend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Covered: the window starts at a captured balance boundary for every
-	// confirmed provider (Moonshot + DeepSeek), i.e. the delta math reflects the
-	// full window rather than a partial one. Used to gate "vs last month" style
-	// comparisons in the UI.
+	// confirmed provider (Moonshot + DeepSeek, plus OpenUncensored when that
+	// key is configured), i.e. the delta math reflects the full window rather
+	// than a partial one. Used to gate "vs last month" style comparisons.
 	covered := true
-	for _, prov := range []config.Provider{config.ProviderMoonshot, config.ProviderDeepSeek} {
+	confirmedProviders := []config.Provider{config.ProviderMoonshot, config.ProviderDeepSeek}
+	if s.keySource.OpenUncensored != nil {
+		if _, ok := s.keySource.OpenUncensored(); ok {
+			confirmedProviders = append(confirmedProviders, config.ProviderOpenUncensored)
+		}
+	}
+	for _, prov := range confirmedProviders {
 		ok, err := s.store.PeriodCovered(prov, "sample", since, 2*time.Hour)
 		if err != nil {
 			slog.Warn("spend coverage check failed", "provider", prov, "err", err)

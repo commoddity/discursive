@@ -27,6 +27,8 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	slog.Debug("cursor_request_body", "request_id", requestID, "body", summarizeIncomingBody(body))
+
 	wantsStream := clientWantsStream(body)
 
 	scfg := s.sanitizeConfig()
@@ -39,7 +41,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	restoreClientStream(sanitized.Body, wantsStream)
 
 	if s.settings != nil && !s.settings.IsProviderActive(sanitized.Provider) {
-		logRequest(requestID, "status", http.StatusBadRequest, "error", "provider inactive", "provider", string(sanitized.Provider), "model", sanitized.Model)
+		logRequest(requestID, append([]any{"status", http.StatusBadRequest, "error", "provider inactive"}, sanitized.logAttrs()...)...)
 		writeJSONError(w, http.StatusBadRequest, fmt.Sprintf("provider %q is not configured (no API key)", sanitized.Provider), "invalid_request_error")
 		return
 	}
@@ -72,7 +74,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		sanitized.Model = routerResult.OverrideModel
 		sanitized.Body["model"] = routerResult.OverrideModel
 		if route, err := ResolveModel(routerResult.OverrideModel); err != nil {
-			logRequest(requestID, "status", http.StatusBadGateway, "error", fmt.Sprintf("override model %q not resolvable: %v", routerResult.OverrideModel, err), "provider", string(sanitized.Provider), "model", routerResult.OverrideModel)
+			logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", fmt.Sprintf("override model %q not resolvable: %v", routerResult.OverrideModel, err)}, sanitized.logAttrs()...)...)
 			writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("override model %q not resolvable: %v", routerResult.OverrideModel, err), "upstream_error")
 			return
 		} else {
@@ -91,7 +93,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		sanitized.Body["model"] = newModel
 		route, err := ResolveModel(newModel)
 		if err != nil {
-			logRequest(requestID, "status", http.StatusBadGateway, "error", fmt.Sprintf("peak redirect model %q not resolvable: %v", newModel, err), "model", newModel)
+			logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", fmt.Sprintf("peak redirect model %q not resolvable: %v", newModel, err)}, sanitized.logAttrs()...)...)
 			writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("peak redirect model %q not resolvable: %v", newModel, err), "upstream_error")
 			return
 		}
@@ -101,6 +103,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		// OpenRouter DeepSeek shape is emitted correctly.
 		cfg := s.sanitizeConfig()
 		applyThinkingPolicy(sanitized.Body, route, cfg)
+		applyOpenUncensoredRouting(sanitized.Body, route, cfg)
 		applyOpenRouterRouting(sanitized.Body, route, cfg)
 	}
 
@@ -129,7 +132,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		sanitized.Body["model"] = corrected
 		route, rerr := ResolveModel(corrected)
 		if rerr != nil {
-			logRequest(requestID, "status", http.StatusBadGateway, "error", fmt.Sprintf("off-peak OpenRouter correction model %q not resolvable: %v", corrected, rerr), "model", corrected)
+			logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", fmt.Sprintf("off-peak OpenRouter correction model %q not resolvable: %v", corrected, rerr)}, sanitized.logAttrs()...)...)
 			writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("off-peak OpenRouter correction model %q not resolvable: %v", corrected, rerr), "upstream_error")
 			return
 		}
@@ -137,6 +140,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		sanitized.Policy = route.Policy
 		cfg := s.sanitizeConfig()
 		applyThinkingPolicy(sanitized.Body, route, cfg)
+		applyOpenUncensoredRouting(sanitized.Body, route, cfg)
 		applyOpenRouterRouting(sanitized.Body, route, cfg)
 	}
 
@@ -151,13 +155,13 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 
 	upstreamKey, err := s.upstreamKey(sanitized.Provider)
 	if err != nil {
-		logRequest(requestID, "status", http.StatusBadGateway, "error", err.Error(), "provider", string(sanitized.Provider), "model", sanitized.Model)
+		logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", err.Error()}, sanitized.logAttrs()...)...)
 		writeJSONError(w, http.StatusBadGateway, err.Error(), "upstream_error")
 		return
 	}
 	chatURL, err := s.chatURL(sanitized.Provider, sanitized.Model)
 	if err != nil {
-		logRequest(requestID, "status", http.StatusBadGateway, "error", err.Error(), "provider", string(sanitized.Provider), "model", sanitized.Model)
+		logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", err.Error()}, sanitized.logAttrs()...)...)
 		writeJSONError(w, http.StatusBadGateway, err.Error(), "upstream_error")
 		return
 	}
@@ -166,7 +170,8 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	slog.Debug("proxy: sending upstream",
 		"request_id", requestID,
 		"provider", string(sanitized.Provider),
-		"model", sanitized.Model,
+		"provider_model", sanitized.ProviderModel,
+		"cursor_model", sanitized.CursorModel,
 		"effort", effort,
 		"stream", wantsStream,
 		"url", chatURL,
@@ -174,14 +179,14 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := s.doUpstreamWithRetry(r, chatURL, upstreamKey, sanitized.Body, requestID, sanitized.Model, sanitized.Provider, effort)
 	if err != nil {
-		logRequest(requestID, "status", http.StatusBadGateway, "error", fmt.Sprintf("upstream request failed: %v", err), "provider", string(sanitized.Provider), "model", sanitized.Model, "effort", effort)
+		logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", fmt.Sprintf("upstream request failed: %v", err)}, sanitized.logAttrs()...)...)
 		writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream request failed: %v", err), "upstream_error")
 		return
 	}
 	slog.Debug("proxy: upstream response received",
 		"request_id", requestID,
 		"provider", string(sanitized.Provider),
-		"model", sanitized.Model,
+		"provider_model", sanitized.ProviderModel,
 		"status", resp.StatusCode,
 	)
 
@@ -196,7 +201,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 			s.recordUsage(sanitized.Provider, sanitized.Model, effort, requestID, lat, *usage)
 		}
 		if cerr != nil {
-			logRequest(requestID, "sse_copy_error", cerr.Error(), "effort", effort)
+			logRequest(requestID, append([]any{"sse_copy_error", cerr.Error()}, sanitized.logAttrs()...)...)
 		}
 		if scanErr != nil {
 			slog.Error("upstream_error",
@@ -207,13 +212,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 				"body", scanErr.message,
 			)
 		}
-		logAttrs := []any{
-			"status", resp.StatusCode,
-			"provider", string(sanitized.Provider),
-			"model", sanitized.Model,
-			"effort", effort,
-			"stream", "passthrough",
-		}
+		logAttrs := append([]any{"status", resp.StatusCode, "stream", "passthrough"}, sanitized.logAttrs()...)
 		logAttrs = append(logAttrs, sseCopyLogAttrs(stats)...)
 		logRequest(requestID, completionLogAttrs(started, resp.Header, scan, nil, logAttrs...)...)
 		return
@@ -222,7 +221,7 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	respBody, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if err != nil {
-		logRequest(requestID, "status", http.StatusBadGateway, "error", "failed reading upstream body", "provider", string(sanitized.Provider), "model", sanitized.Model, "effort", effort)
+		logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", "failed reading upstream body"}, sanitized.logAttrs()...)...)
 		writeJSONError(w, http.StatusBadGateway, "failed reading upstream body", "upstream_error")
 		return
 	}
@@ -230,27 +229,29 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if isToolCallIDError(resp.StatusCode, string(respBody)) {
 		retryBody := cloneMapDeep(sanitized.Body)
 		_ = RepairToolCallIDs(retryBody)
-		logRequest(requestID, "retry", "tool_call_id", "provider", string(sanitized.Provider), "model", sanitized.Model, "effort", effort)
+		logRequest(requestID, append([]any{"retry", "tool_call_id"}, sanitized.logAttrs()...)...)
 		resp2, err := s.doUpstream(r, chatURL, upstreamKey, retryBody)
 		if err != nil {
-			logRequest(requestID, "status", http.StatusBadGateway, "error", fmt.Sprintf("upstream retry failed: %v", err), "provider", string(sanitized.Provider), "model", sanitized.Model, "effort", effort)
+			logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", fmt.Sprintf("upstream retry failed: %v", err)}, sanitized.logAttrs()...)...)
 			writeJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream retry failed: %v", err), "upstream_error")
 			return
 		}
-		s.finishUpstream(w, resp2, wantsStream, sanitized.Provider, sanitized.Model, effort, requestID, started)
+		s.finishUpstream(w, resp2, wantsStream, sanitized, effort, requestID, started)
 		return
 	}
 
-	s.writeBufferedResponse(w, resp.StatusCode, respBody, wantsStream, sanitized.Provider, sanitized.Model, effort, requestID, started, resp.Header)
+	s.writeBufferedResponse(w, resp.StatusCode, respBody, wantsStream, sanitized, effort, requestID, started, resp.Header)
 }
 
-func (s *Server) finishUpstream(w http.ResponseWriter, resp *http.Response, wantsStream bool, provider config.Provider, model, effort, requestID string, started time.Time) {
+func (s *Server) finishUpstream(w http.ResponseWriter, resp *http.Response, wantsStream bool, sanitized SanitizeResult, effort, requestID string, started time.Time) {
+	provider := sanitized.Provider
+	model := sanitized.Model
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 && wantsStream && isSSEContentType(resp.Header.Get("Content-Type")) {
 		scan := &sseUsageScanner{}
 		stats, cerr := copySSE(w, resp.Body, scan)
 		if cerr != nil {
-			logRequest(requestID, "sse_copy_error", cerr.Error(), "effort", effort, "retry", true)
+			logRequest(requestID, append([]any{"sse_copy_error", cerr.Error(), "retry", true}, sanitized.logAttrs()...)...)
 		}
 		lat := time.Since(started)
 		found, usage, _, scanErr := scan.snapshot()
@@ -266,28 +267,23 @@ func (s *Server) finishUpstream(w http.ResponseWriter, resp *http.Response, want
 				"body", scanErr.message,
 			)
 		}
-		logAttrs := []any{
-			"status", resp.StatusCode,
-			"provider", string(provider),
-			"model", model,
-			"effort", effort,
-			"stream", "passthrough",
-			"retry", true,
-		}
+		logAttrs := append([]any{"status", resp.StatusCode, "stream", "passthrough", "retry", true}, sanitized.logAttrs()...)
 		logAttrs = append(logAttrs, sseCopyLogAttrs(stats)...)
 		logRequest(requestID, completionLogAttrs(started, resp.Header, scan, nil, logAttrs...)...)
 		return
 	}
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		logRequest(requestID, "status", http.StatusBadGateway, "error", "failed reading retry upstream body", "provider", string(provider), "model", model, "effort", effort)
+		logRequest(requestID, append([]any{"status", http.StatusBadGateway, "error", "failed reading retry upstream body"}, sanitized.logAttrs()...)...)
 		writeJSONError(w, http.StatusBadGateway, "failed reading upstream body", "upstream_error")
 		return
 	}
-	s.writeBufferedResponse(w, resp.StatusCode, respBody, wantsStream, provider, model, effort, requestID, started, resp.Header)
+	s.writeBufferedResponse(w, resp.StatusCode, respBody, wantsStream, sanitized, effort, requestID, started, resp.Header)
 }
 
-func (s *Server) writeBufferedResponse(w http.ResponseWriter, status int, respBody []byte, wantsStream bool, provider config.Provider, model, effort, requestID string, started time.Time, hdr http.Header) {
+func (s *Server) writeBufferedResponse(w http.ResponseWriter, status int, respBody []byte, wantsStream bool, sanitized SanitizeResult, effort, requestID string, started time.Time, hdr http.Header) {
+	provider := sanitized.Provider
+	model := sanitized.Model
 	lat := time.Since(started)
 	if status >= 200 && status < 300 {
 		var completion map[string]any
@@ -296,7 +292,7 @@ func (s *Server) writeBufferedResponse(w http.ResponseWriter, status int, respBo
 			w.WriteHeader(status)
 			_, _ = w.Write(respBody)
 			logRequest(requestID, completionLogAttrs(started, hdr, nil, nil,
-				"status", status, "provider", string(provider), "model", model, "effort", effort, "json_error", true,
+				append([]any{"status", status, "json_error", true}, sanitized.logAttrs()...)...,
 			)...)
 			return
 		}
@@ -306,7 +302,7 @@ func (s *Server) writeBufferedResponse(w http.ResponseWriter, status int, respBo
 		if wantsStream {
 			writeSynthesizedSSE(w, completion)
 			logRequest(requestID, completionLogAttrs(started, hdr, nil, completion,
-				"status", status, "provider", string(provider), "model", model, "effort", effort, "stream", "synthesize",
+				append([]any{"status", status, "stream", "synthesize"}, sanitized.logAttrs()...)...,
 			)...)
 			return
 		}
@@ -314,7 +310,7 @@ func (s *Server) writeBufferedResponse(w http.ResponseWriter, status int, respBo
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(completion)
 		logRequest(requestID, completionLogAttrs(started, hdr, nil, completion,
-			"status", status, "provider", string(provider), "model", model, "effort", effort, "stream", false,
+			append([]any{"status", status, "stream", false}, sanitized.logAttrs()...)...,
 		)...)
 		return
 	}
@@ -348,7 +344,7 @@ func (s *Server) writeBufferedResponse(w http.ResponseWriter, status int, respBo
 		})
 	}
 	logRequest(requestID, completionLogAttrs(started, hdr, nil, errObj,
-		"status", status, "provider", string(provider), "model", model, "effort", effort, "upstream_error", true,
+		append([]any{"status", status, "upstream_error", true}, sanitized.logAttrs()...)...,
 	)...)
 }
 
@@ -455,7 +451,7 @@ func (s *Server) applyVision(w http.ResponseWriter, r *http.Request, sanitized S
 			return false
 		}
 	}
-	if _, err := s.vision.ReplaceImages(r.Context(), sanitized.Body, vision.Request{
+	visionReq := vision.Request{
 		Provider: visionProvider,
 		Model:    visionModel,
 		ChatURL:  visionURL,
@@ -466,7 +462,11 @@ func (s *Server) applyVision(w http.ResponseWriter, r *http.Request, sanitized S
 			}
 			return k, true
 		},
-	}); err != nil {
+	}
+	if visionProvider == config.ProviderOpenUncensored {
+		visionReq.Routing = s.sanitizeConfig().OpenUncensoredRouting.Body()
+	}
+	if _, err := s.vision.ReplaceImages(r.Context(), sanitized.Body, visionReq); err != nil {
 		logRequest(requestID, "status", http.StatusBadRequest, "error", "vision", err.Error(), "provider", string(sanitized.Provider), "model", sanitized.Model)
 		writeJSONError(w, http.StatusBadRequest, err.Error(), "vision_error")
 		return false

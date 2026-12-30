@@ -22,6 +22,7 @@ func TestInitNonInteractiveFlags(t *testing.T) {
 		"--deepseek-key", "sk-deepseek-init-test",
 		"--tunnel-token", "eyJtunnel-token-init-test",
 		"--public-url", "https://ai.example.com/v1",
+		"--openuncensored-key", "ou-init-test-key",
 	})
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -32,6 +33,9 @@ func TestInitNonInteractiveFlags(t *testing.T) {
 	if strings.Contains(out.String(), "eyJtunnel-token-init-test") {
 		t.Fatal("plaintext tunnel token in output")
 	}
+	if strings.Contains(out.String(), "ou-init-test-key") {
+		t.Fatal("plaintext openuncensored key in output")
+	}
 
 	dataRoot, err := config.DataRoot(config.ResolveOpts{Home: home})
 	if err != nil {
@@ -41,7 +45,7 @@ func TestInitNonInteractiveFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if !s.HasMoonshotKey() || !s.HasDeepSeekKey() || !s.HasTunnelToken() {
+	if !s.HasMoonshotKey() || !s.HasDeepSeekKey() || !s.HasTunnelToken() || !s.HasOpenUncensoredKey() {
 		t.Fatal("expected all secrets saved")
 	}
 	if s.PublicBaseURL != "https://ai.example.com/v1" {

@@ -40,6 +40,7 @@ type Request struct {
 	Model    string
 	ChatURL  string
 	GetKey   func() (string, bool)
+	Routing  map[string]any // OpenUncensored routing object; nil omits
 }
 
 // Describer describes images and replaces image_url parts with text descriptions.
@@ -347,6 +348,9 @@ func (d *Describer) describeImage(ctx context.Context, imgURL, hash string, req 
 	}
 	if req.Provider == config.ProviderZai {
 		reqBody["thinking"] = map[string]any{"type": "disabled"}
+	}
+	if req.Provider == config.ProviderOpenUncensored && len(req.Routing) > 0 {
+		reqBody["routing"] = req.Routing
 	}
 
 	raw, err := json.Marshal(reqBody)

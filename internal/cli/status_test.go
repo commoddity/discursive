@@ -57,6 +57,8 @@ func TestStatusCmd_Output(t *testing.T) {
 		"version",
 		"models",
 		"gateway_key_masked",
+		"has_openuncensored_key",
+		"openuncensored_routing",
 	} {
 		if _, ok := obj[field]; !ok {
 			t.Fatalf("status output missing field %q: %s", field, output)

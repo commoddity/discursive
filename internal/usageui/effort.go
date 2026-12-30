@@ -54,6 +54,8 @@ func (s *Server) providerActive(p config.Provider) bool {
 		return s.health.HasThauraKey
 	case config.ProviderOpenRouter:
 		return s.health.HasOpenRouterKey
+	case config.ProviderOpenUncensored:
+		return s.health.HasOpenUncensoredKey
 	default:
 		return false
 	}
@@ -121,6 +123,8 @@ func providerLabel(p config.Provider) string {
 		return "Z.AI"
 	case config.ProviderOpenRouter:
 		return "OpenRouter"
+	case config.ProviderOpenUncensored:
+		return "OpenUncensored"
 	default:
 		return string(p)
 	}

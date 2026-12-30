@@ -16,13 +16,14 @@ import (
 
 // Flags holds non-interactive init/set values from CLI flags.
 type Flags struct {
-	Moonshot   string
-	Deepseek   string
-	Thaura     string
-	Zai        string
-	OpenRouter string
-	Tunnel     string
-	PublicURL  string
+	Moonshot       string
+	Deepseek       string
+	Thaura         string
+	Zai            string
+	OpenRouter     string
+	OpenUncensored string
+	Tunnel         string
+	PublicURL      string
 }
 
 // Opts controls setup behavior when invoked from init vs start.
@@ -34,13 +35,14 @@ type Opts struct {
 // NewCmd returns the init subcommand.
 func NewCmd(portable func() bool) *cobra.Command {
 	var (
-		moonshotFlag   string
-		deepseekFlag   string
-		thauraFlag     string
-		zaiFlag        string
-		openRouterFlag string
-		tunnelFlag     string
-		publicURLFlag  string
+		moonshotFlag       string
+		deepseekFlag       string
+		thauraFlag         string
+		zaiFlag            string
+		openRouterFlag     string
+		openUncensoredFlag string
+		tunnelFlag         string
+		publicURLFlag      string
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -52,13 +54,14 @@ Secrets are encrypted at rest and never sent to Cursor.
 Run this once, or let 'discursive start' trigger it automatically.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return RunSetup(cmd, portable, Flags{
-				Moonshot:   moonshotFlag,
-				Deepseek:   deepseekFlag,
-				Thaura:     thauraFlag,
-				Zai:        zaiFlag,
-				OpenRouter: openRouterFlag,
-				Tunnel:     tunnelFlag,
-				PublicURL:  publicURLFlag,
+				Moonshot:       moonshotFlag,
+				Deepseek:       deepseekFlag,
+				Thaura:         thauraFlag,
+				Zai:            zaiFlag,
+				OpenRouter:     openRouterFlag,
+				OpenUncensored: openUncensoredFlag,
+				Tunnel:         tunnelFlag,
+				PublicURL:      publicURLFlag,
 			}, Opts{ForceAll: true})
 		},
 	}
@@ -67,6 +70,7 @@ Run this once, or let 'discursive start' trigger it automatically.`,
 	cmd.Flags().StringVar(&thauraFlag, "thaura-key", "", "Thaura AI API key (optional, omit to skip)")
 	cmd.Flags().StringVar(&zaiFlag, "zai-key", "", "Z.AI API key (optional, omit to skip)")
 	cmd.Flags().StringVar(&openRouterFlag, "openrouter-key", "", "OpenRouter API key (optional peak-hour DeepSeek fallback)")
+	cmd.Flags().StringVar(&openUncensoredFlag, "openuncensored-key", "", "OpenUncensored API key (optional, omit to skip)")
 	cmd.Flags().StringVar(&tunnelFlag, "tunnel-token", "", "Cloudflare tunnel token (omit to prompt)")
 	cmd.Flags().StringVar(&publicURLFlag, "public-url", "", "public HTTPS base URL ending in /v1 (omit to prompt)")
 	return cmd
@@ -103,6 +107,7 @@ func RunSetup(cmd *cobra.Command, portable func() bool, flags Flags, opts Opts) 
 			"has_thaura_key", s.HasThauraKey(),
 			"has_zai_key", s.HasZaiKey(),
 			"has_openrouter_key", s.HasOpenRouterKey(),
+			"has_openuncensored_key", s.HasOpenUncensoredKey(),
 			"has_tunnel_token", s.HasTunnelToken(),
 		)
 		return nil
@@ -184,6 +189,13 @@ func RunSetup(cmd *cobra.Command, portable func() bool, flags Flags, opts Opts) 
 		}
 	}
 
+	// OpenUncensored is optional — only save if a flag was explicitly set.
+	if flags.OpenUncensored != "" {
+		if err := s.SetOpenUncensoredKey(dataRoot, flags.OpenUncensored); err != nil {
+			return err
+		}
+	}
+
 	if needTunnel {
 		step++
 		tunnelTok, err := w.AskSecret(step, total, "☁️", "Cloudflare tunnel token",
@@ -231,6 +243,7 @@ func RunSetup(cmd *cobra.Command, portable func() bool, flags Flags, opts Opts) 
 		"has_deepseek_key", s.HasDeepSeekKey(),
 		"has_thaura_key", s.HasThauraKey(),
 		"has_zai_key", s.HasZaiKey(),
+		"has_openuncensored_key", s.HasOpenUncensoredKey(),
 		"has_tunnel_token", s.HasTunnelToken(),
 		"gateway_key", s.GatewayKey,
 		"gateway_key_masked", crypto.MaskSecret(s.GatewayKey),

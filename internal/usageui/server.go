@@ -21,19 +21,20 @@ import (
 
 // HealthInfo holds gateway runtime health data for the dashboard.
 type HealthInfo struct {
-	Version          string `json:"version"`
-	PID              int    `json:"pid"`
-	UptimeSeconds    int64  `json:"uptime_seconds"`
-	StartedAt        string `json:"started_at"`
-	HasMoonshotKey   bool   `json:"has_moonshot_key"`
-	HasDeepSeekKey   bool   `json:"has_deepseek_key"`
-	HasThauraKey     bool   `json:"has_thaura_key"`
-	HasZaiKey        bool   `json:"has_zai_key"`
-	HasOpenRouterKey bool   `json:"has_openrouter_key"`
-	TunnelMode       string `json:"tunnel_mode"`
-	PublicURL        string `json:"public_url"`
-	LocalPort        int    `json:"local_port"`
-	GatewayKey       string `json:"gateway_key"`
+	Version              string `json:"version"`
+	PID                  int    `json:"pid"`
+	UptimeSeconds        int64  `json:"uptime_seconds"`
+	StartedAt            string `json:"started_at"`
+	HasMoonshotKey       bool   `json:"has_moonshot_key"`
+	HasDeepSeekKey       bool   `json:"has_deepseek_key"`
+	HasThauraKey         bool   `json:"has_thaura_key"`
+	HasZaiKey            bool   `json:"has_zai_key"`
+	HasOpenRouterKey     bool   `json:"has_openrouter_key"`
+	HasOpenUncensoredKey bool   `json:"has_openuncensored_key"`
+	TunnelMode           string `json:"tunnel_mode"`
+	PublicURL            string `json:"public_url"`
+	LocalPort            int    `json:"local_port"`
+	GatewayKey           string `json:"gateway_key"`
 }
 
 //go:embed static
@@ -103,6 +104,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/compression-stats", s.handleCompressionStats)
 	mux.HandleFunc("/api/thinking-enabled", s.handleThinkingEnabled)
+	mux.HandleFunc("/api/openuncensored-routing", s.handleOpenUncensoredRouting)
 	mux.HandleFunc("/api/zai-flat-fee", s.handleZaiFlatFee)
 
 	ln, err := net.Listen("tcp", s.addr)

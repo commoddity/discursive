@@ -121,6 +121,10 @@ func TestHandleBalanceSpend(t *testing.T) {
 			CapturedAt: older, Amount: 20, Currency: "USD", USDAmount: 20},
 		{Provider: config.ProviderDeepSeek, Basis: "day", PeriodStart: dayStart,
 			CapturedAt: newer, Amount: 19, Currency: "USD", USDAmount: 19},
+		{Provider: config.ProviderOpenUncensored, Basis: "day", PeriodStart: dayStart,
+			CapturedAt: older, Amount: 8.5, Currency: "USD", USDAmount: 8.5},
+		{Provider: config.ProviderOpenUncensored, Basis: "day", PeriodStart: dayStart,
+			CapturedAt: newer, Amount: 7.0, Currency: "USD", USDAmount: 7.0},
 	}
 	for _, snap := range snaps {
 		if err := store.InsertBalanceSnapshot(snap); err != nil {
@@ -149,6 +153,10 @@ func TestHandleBalanceSpend(t *testing.T) {
 	// DeepSeek day spend should be 20 - 19 = 1.0
 	if resp.DeepSeek.Day == nil || *resp.DeepSeek.Day != 1.0 {
 		t.Fatalf("deepseek day spend: got %v, want 1.0", resp.DeepSeek.Day)
+	}
+	// OpenUncensored day spend should be 8.5 - 7.0 = 1.5
+	if resp.OpenUncensored.Day == nil || *resp.OpenUncensored.Day != 1.5 {
+		t.Fatalf("openuncensored day spend: got %v, want 1.5", resp.OpenUncensored.Day)
 	}
 
 	// Week and month may be nil (no snapshots) or 0 (single snapshot).
@@ -185,6 +193,9 @@ func TestHandleBalanceSpendNoSnapshots(t *testing.T) {
 	if resp.DeepSeek.Day != nil && *resp.DeepSeek.Day != 0 {
 		t.Fatalf("deepseek day with no snapshots: %v", *resp.DeepSeek.Day)
 	}
+	if resp.OpenUncensored.Day != nil && *resp.OpenUncensored.Day != 0 {
+		t.Fatalf("openuncensored day with no snapshots: %v", *resp.OpenUncensored.Day)
+	}
 }
 
 // ---- SnapshotController tests ---------------------------------------------------
@@ -195,22 +206,26 @@ type mockBalanceServer struct {
 	server *httptest.Server
 	ks     KeySource
 
-	moonshotBalance    float64
-	moonshotStatusCode int
-	deepseekBalance    float64
-	deepseekStatusCode int
-	zaiAmount          float64
-	zaiStatusCode      int
+	moonshotBalance          float64
+	moonshotStatusCode       int
+	deepseekBalance          float64
+	deepseekStatusCode       int
+	zaiAmount                float64
+	zaiStatusCode            int
+	openUncensoredBalance    float64
+	openUncensoredStatusCode int
 }
 
 func newMockBalanceServer() *mockBalanceServer {
 	m := &mockBalanceServer{
-		moonshotStatusCode: http.StatusOK,
-		deepseekStatusCode: http.StatusOK,
-		zaiStatusCode:      http.StatusOK,
-		moonshotBalance:    50.0,
-		deepseekBalance:    20.0,
-		zaiAmount:          100.0,
+		moonshotStatusCode:       http.StatusOK,
+		deepseekStatusCode:       http.StatusOK,
+		zaiStatusCode:            http.StatusOK,
+		openUncensoredStatusCode: http.StatusOK,
+		moonshotBalance:          50.0,
+		deepseekBalance:          20.0,
+		zaiAmount:                100.0,
+		openUncensoredBalance:    8.5,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/users/me/balance", func(w http.ResponseWriter, r *http.Request) {
@@ -269,12 +284,29 @@ func newMockBalanceServer() *mockBalanceServer {
 			http.Error(w, "encode quota", http.StatusInternalServerError)
 		}
 	})
+	mux.HandleFunc("/v1/credits", func(w http.ResponseWriter, r *http.Request) {
+		if m.openUncensoredStatusCode != http.StatusOK {
+			http.Error(w, "error", m.openUncensoredStatusCode)
+			return
+		}
+		if err := json.NewEncoder(w).Encode(map[string]any{
+			"object": "credits",
+			"data": map[string]any{
+				"remaining_usd": m.openUncensoredBalance,
+				"balance_usd":   m.openUncensoredBalance,
+				"currency":      "usd",
+			},
+		}); err != nil {
+			http.Error(w, "encode credits", http.StatusInternalServerError)
+		}
+	})
 	m.server = httptest.NewServer(mux)
 
 	m.ks = KeySource{
-		Moonshot: func() (string, bool) { return "sk-moon-test", true },
-		DeepSeek: func() (string, bool) { return "sk-ds-test", true },
-		Zai:      func() (string, bool) { return "sk-zai-test", true },
+		Moonshot:       func() (string, bool) { return "sk-moon-test", true },
+		DeepSeek:       func() (string, bool) { return "sk-ds-test", true },
+		Zai:            func() (string, bool) { return "sk-zai-test", true },
+		OpenUncensored: func() (string, bool) { return "ou-test", true },
 	}
 	return m
 }
@@ -381,13 +413,13 @@ func TestSnapshotControllerCapture_InsertsSnapshots(t *testing.T) {
 	ctx := context.Background()
 	ctrl.capture(ctx)
 
-	// Should have one 'sample' snapshot per provider = 3 snapshots.
+	// Should have one 'sample' snapshot per provider = 4 snapshots.
 	snaps, err := store.LatestBalanceSnapshots()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snaps) < 3 {
-		t.Fatalf("got %d latest snapshots, want at least 3", len(snaps))
+	if len(snaps) < 4 {
+		t.Fatalf("got %d latest snapshots, want at least 4", len(snaps))
 	}
 
 	// Verify we have all three providers and only 'sample' basis rows.
@@ -398,8 +430,15 @@ func TestSnapshotControllerCapture_InsertsSnapshots(t *testing.T) {
 			t.Errorf("got basis %q, want only sample", s.Basis)
 		}
 	}
-	if !provs["moonshot"] || !provs["deepseek"] || !provs["zai"] {
+	if !provs["moonshot"] || !provs["deepseek"] || !provs["zai"] || !provs["openuncensored"] {
 		t.Fatalf("missing providers in snapshots: %v", provs)
+	}
+	for _, s := range snaps {
+		if s.Provider == config.ProviderOpenUncensored {
+			if s.Amount != 8.5 || s.USDAmount != 8.5 || s.Currency != "USD" {
+				t.Fatalf("openuncensored snapshot = amount %v usd %v currency %q, want 8.5 USD", s.Amount, s.USDAmount, s.Currency)
+			}
+		}
 	}
 
 	// Verify confirmed spend is computable from the inserted snapshots.
@@ -460,9 +499,10 @@ func TestSnapshotControllerCapture_IgnoresFailedBalances(t *testing.T) {
 	mock := newMockBalanceServer()
 	defer mock.close()
 
-	// Make Moonshot and Z.AI fail, only DeepSeek succeeds.
+	// Make Moonshot, Z.AI, and OpenUncensored fail; only DeepSeek succeeds.
 	mock.moonshotStatusCode = http.StatusUnauthorized
 	mock.zaiStatusCode = http.StatusInternalServerError
+	mock.openUncensoredStatusCode = http.StatusInternalServerError
 
 	store, err := usage.NewStore(t.TempDir())
 	if err != nil {
@@ -719,5 +759,48 @@ func TestPeriodRange_Sample(t *testing.T) {
 	}
 	if !pb.before.Equal(now.Add(24 * time.Hour).Add(-1 * time.Second)) {
 		t.Errorf("before=%v want %v", pb.before, now.Add(24*time.Hour).Add(-1*time.Second))
+	}
+}
+
+func TestHandleSpend_OpenUncensoredConfirmed(t *testing.T) {
+	store := testStore(t)
+	now := time.Now().UTC()
+	older := now.Add(-2 * time.Hour)
+	newer := now.Add(-1 * time.Hour)
+
+	snaps := []usage.BalanceSnapshot{
+		{Provider: config.ProviderOpenUncensored, Basis: "sample", PeriodStart: older.Truncate(time.Minute),
+			CapturedAt: older, Amount: 10, Currency: "USD", USDAmount: 10},
+		{Provider: config.ProviderOpenUncensored, Basis: "sample", PeriodStart: newer.Truncate(time.Minute),
+			CapturedAt: newer, Amount: 7.5, Currency: "USD", USDAmount: 7.5},
+	}
+	for _, snap := range snaps {
+		if err := store.InsertBalanceSnapshot(snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	srv := &Server{addr: "", store: store}
+	req := httptest.NewRequest("GET", "/api/spend?since="+older.Add(-time.Hour).Format(time.RFC3339)+"&bucket=1d", nil)
+	w := httptest.NewRecorder()
+	srv.handleSpend(w, req)
+	if w.Code != 200 {
+		t.Fatalf("status %d", w.Code)
+	}
+
+	var resp SpendBucketResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	var ou, confirmed float64
+	for _, b := range resp.Buckets {
+		ou += b.OpenUncensored
+		confirmed += b.Confirmed
+	}
+	if ou != 2.5 {
+		t.Fatalf("openuncensored spend = %v, want 2.5", ou)
+	}
+	if confirmed != 2.5 {
+		t.Fatalf("confirmed spend = %v, want 2.5", confirmed)
 	}
 }

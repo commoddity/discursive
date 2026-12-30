@@ -21,7 +21,7 @@ type providerSpendRow struct {
 	Basis    string // confirmed | estimated
 }
 
-// confirmedSpendReport computes confirmed (Moonshot/DeepSeek balance deltas)
+// confirmedSpendReport computes confirmed (Moonshot/DeepSeek/OpenUncensored balance deltas)
 // and estimated (Z.AI/Thaura usage-table) spend for month-to-date and today,
 // in the given local time zone. now is provided for deterministic tests.
 func confirmedSpendReport(store *usagepkg.Store, now time.Time, loc *time.Location) ([]providerSpendRow, float64, float64, float64, error) {
@@ -33,11 +33,13 @@ func confirmedSpendReport(store *usagepkg.Store, now time.Time, loc *time.Locati
 		{Provider: "DeepSeek", Basis: "confirmed"},
 		{Provider: "Z.AI", Basis: "estimated"},
 		{Provider: "Thaura", Basis: "estimated"},
+		{Provider: "OpenUncensored", Basis: "confirmed"},
 	}
 
 	confirmed := map[config.Provider]*providerSpendRow{
-		config.ProviderMoonshot: &rows[0],
-		config.ProviderDeepSeek: &rows[1],
+		config.ProviderMoonshot:       &rows[0],
+		config.ProviderDeepSeek:       &rows[1],
+		config.ProviderOpenUncensored: &rows[4],
 	}
 	for prov, row := range confirmed {
 		mtd, err := store.ConfirmedSpendBetween(prov, monthStart, now, fxUSDPerCNY)
@@ -117,11 +119,11 @@ func printConfirmedReport(w io.Writer, store *usagepkg.Store, now time.Time, loc
 	}
 
 	_, _ = fmt.Fprintf(w, "\n💰 Confirmed spend (balance snapshots) + estimated (usage tokens):\n\n")
-	_, _ = fmt.Fprintf(w, "%-12s %12s %12s   %-10s\n", "PROVIDER", "MTD", "TODAY", "BASIS")
+	_, _ = fmt.Fprintf(w, "%-16s %12s %12s   %-10s\n", "PROVIDER", "MTD", "TODAY", "BASIS")
 	for _, r := range rows {
-		_, _ = fmt.Fprintf(w, "%-12s %11.2f %11.2f   %-10s\n", r.Provider, r.MTD, r.Today, r.Basis)
+		_, _ = fmt.Fprintf(w, "%-16s %11.2f %11.2f   %-10s\n", r.Provider, r.MTD, r.Today, r.Basis)
 	}
-	_, _ = fmt.Fprintf(w, "%-12s %11.2f %11.2f\n", "Total", totalMTD, totalToday)
+	_, _ = fmt.Fprintf(w, "%-16s %11.2f %11.2f\n", "Total", totalMTD, totalToday)
 	_, _ = fmt.Fprintf(w, "\nTotal MTD $%.2f includes $%.2f est. (Thaura tokens)\n", totalMTD, estMTD)
 	_, _ = fmt.Fprintf(w, "Z.AI usage is shown separately above and excluded from totals (flat-fee coding plan).\n")
 	return nil

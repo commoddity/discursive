@@ -17,6 +17,7 @@ Public reachability is via tunnel / BYO URL — see `tunnel.mdc`.
 || DeepSeek API key          | `deepseekKeyEncrypted` | App only → Authorization to DeepSeek ||
 || Thaura AI API key         | `thauraKeyEncrypted`   | App only → Authorization to Thaura   ||
 || Z.AI API key              | `zaiKeyEncrypted`      | App only → Authorization to Z.AI      ||
+|| OpenUncensored API key    | `openUncensoredKeyEncrypted` | App only → Authorization to OpenUncensored ||
 || Gateway key (`sk-{alnum}`) | `gatewayKey`           | Cursor as "OpenAI API Key"           ||
 
 Never log or return upstream provider keys. Wrong gateway key → OpenAI-shaped 401.
@@ -34,6 +35,7 @@ Hardcoded defaults + optional env overrides live in
 || openrouter | `https://openrouter.ai/api/v1` ||
 || thaura   | `https://backend.thaura.ai/v1` ||
 || zai       | `https://api.z.ai/api/coding/paas/v4` ||
+|| openuncensored | `https://api.openuncensored.com/v1` ||
 
 Use those helpers so Moonshot's `/v1` and DeepSeek's host root never produce
 `/v1/v1/...`. Do not scatter raw URL string literals in the gateway proxy.
@@ -72,6 +74,9 @@ and pricing row.
 || `gpt-4.1-turbo` | zai      | `glm-5.3`        | **Deprecated** — backwards compat; Cursor ~200k context assumption ||
 || `gpt-4.1`       | zai      | `glm-5.3-flash`   | **Deprecated** — backwards compat; Cursor ~200k context assumption ||
 || `gpt-4-turbo`   | zai      | `glm-5.3`        | **Compat** — Cursor rewrites `gpt-4.1-turbo` → `gpt-4-turbo` ||
+|| `deepseek-v4.1-flash-1214-uncensored` | openuncensored | `deepseek-v4.1-flash-1214-uncensored` | Uncensored DeepSeek flash; native vision; thinking toggle (**prefer**) ||
+|| `glm-5.3-flash-uncensored` | openuncensored | `glm-5.3-flash-uncensored` | Uncensored GLM 5.3 Flash; 1M context; thinking toggle (**prefer**) ||
+|| `glm-5.4-uncensored` | openuncensored | `glm-5.4-uncensored` | Uncensored GLM 5.4; 128K context; thinking toggle (**prefer**) ||
 
 > **Peak-hour OpenRouter reroute (always on, HARD RULE: OpenRouter is peak-only).**
 > During DeepSeek peak (01:00–04:00, 06:00–10:00 UTC Mon–Fri) or Z.AI
@@ -125,8 +130,8 @@ what Cursor asked for (passthrough SSE or synthesize). Retry once on upstream
 400s mentioning `tool_call_id` (when that provider returns them).
 
 Behavioral checklist: refer to provider-specific rules (`.cursor/rules/kimi.mdc`,
-`.cursor/rules/deepseek.mdc`, `.cursor/rules/thaura.mdc`, `.cursor/rules/zai.mdc`) for
-model-specific quirks.
+`.cursor/rules/deepseek.mdc`, `.cursor/rules/thaura.mdc`, `.cursor/rules/zai.mdc`,
+`.cursor/rules/openuncensored.mdc`) for model-specific quirks.
 
 ## Hard routing (no cross-provider fallback)
 

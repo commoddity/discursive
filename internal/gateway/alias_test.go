@@ -36,6 +36,12 @@ func TestResolveModel(t *testing.T) {
 		{name: "openrouter zai glm-5.3-flash upstream", request: config.ModelOpenRouterZaiGLM53Flash, provider: config.ProviderOpenRouter, model: config.ModelOpenRouterZaiGLM53Flash, policy: PolicyZai},
 		{name: "openrouter flash upstream", request: config.ModelOpenRouterDeepSeekV4Flash, provider: config.ProviderOpenRouter, model: config.ModelOpenRouterDeepSeekV4Flash, policy: PolicyDeepSeek},
 		{name: "openrouter pro upstream", request: "deepseek/deepseek-v4-pro-0813", provider: config.ProviderOpenRouter, model: "deepseek/deepseek-v4-pro-0813", policy: PolicyDeepSeek},
+		{name: "openuncensored deepseek flash", request: config.ModelOpenUncensoredDeepSeekFlash, provider: config.ProviderOpenUncensored, model: config.ModelOpenUncensoredDeepSeekFlash, policy: PolicyOpenUncensored},
+		{name: "openuncensored glm-5.3-flash", request: config.ModelOpenUncensoredGLM53Flash, provider: config.ProviderOpenUncensored, model: config.ModelOpenUncensoredGLM53Flash, policy: PolicyOpenUncensored},
+		{name: "openuncensored glm-5.4", request: config.ModelOpenUncensoredGLM54, provider: config.ProviderOpenUncensored, model: config.ModelOpenUncensoredGLM54, policy: PolicyOpenUncensored},
+		{name: "cursor glm-5p3-flash → OU glm-5.3-flash-uncensored", request: CompatAliasOpenUncensoredGLM53Flash, provider: config.ProviderOpenUncensored, model: config.ModelOpenUncensoredGLM53Flash, policy: PolicyOpenUncensored},
+		{name: "cursor glm-5p3 → OU glm-5.4-uncensored", request: CompatAliasOpenUncensoredGLM53, provider: config.ProviderOpenUncensored, model: config.ModelOpenUncensoredGLM54, policy: PolicyOpenUncensored},
+		{name: "cursor glm-5.2 → OU deepseek flash", request: CompatAliasOpenUncensoredGLM52, provider: config.ProviderOpenUncensored, model: config.ModelOpenUncensoredDeepSeekFlash, policy: PolicyOpenUncensored},
 		{name: "unknown", request: "gpt-3.5-turbo", wantErr: true},
 	}
 	for _, tt := range tests {
@@ -59,10 +65,10 @@ func TestResolveModel(t *testing.T) {
 
 func TestListAdvertisedModels(t *testing.T) {
 	list := ListAdvertisedModels()
-	if len(list) != 16 {
-		t.Fatalf("len=%d want 16", len(list))
+	if len(list) != 19 {
+		t.Fatalf("len=%d want 19", len(list))
 	}
-	var sawMoonshot, sawDeepSeek, sawThaura, sawZai, sawOpenRouter bool
+	var sawMoonshot, sawDeepSeek, sawThaura, sawZai, sawOpenRouter, sawOpenUncensored bool
 	for i, m := range list {
 		if _, err := ResolveModel(m.ID); err != nil {
 			t.Fatalf("list[%d] id %q not resolvable: %v", i, m.ID, err)
@@ -78,10 +84,12 @@ func TestListAdvertisedModels(t *testing.T) {
 			sawZai = true
 		case config.ProviderOpenRouter:
 			sawOpenRouter = true
+		case config.ProviderOpenUncensored:
+			sawOpenUncensored = true
 		}
 	}
-	if !sawMoonshot || !sawDeepSeek || !sawThaura || !sawZai {
-		t.Fatal("expected all four direct providers in advertise list")
+	if !sawMoonshot || !sawDeepSeek || !sawThaura || !sawZai || !sawOpenUncensored {
+		t.Fatal("expected all direct providers in advertise list")
 	}
 	// OpenRouter is intentionally internal-only: used for peak fallback and
 	// subagent downgrades, not advertised as a user-selectable provider.

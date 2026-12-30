@@ -30,6 +30,24 @@ func ThinkingEnabledCatalog() []ThinkingSpec {
 			Label:    "DeepSeek Flash",
 			Default:  false,
 		},
+		{
+			Model:    ModelOpenUncensoredDeepSeekFlash,
+			Provider: ProviderOpenUncensored,
+			Label:    "DeepSeek V4.1 Flash Uncensored",
+			Default:  false,
+		},
+		{
+			Model:    ModelOpenUncensoredGLM53Flash,
+			Provider: ProviderOpenUncensored,
+			Label:    "GLM 5.3 Flash Uncensored",
+			Default:  false,
+		},
+		{
+			Model:    ModelOpenUncensoredGLM54,
+			Provider: ProviderOpenUncensored,
+			Label:    "GLM 5.4 Uncensored",
+			Default:  false,
+		},
 	}
 }
 
@@ -62,7 +80,7 @@ func NormalizeThinkingEnabledMap(in map[string]bool) map[string]bool {
 func SyncDeepSeekThinkingSettings(effort map[string]string, thinking map[string]bool) (map[string]string, map[string]bool) {
 	thinking = NormalizeThinkingEnabledMap(thinking)
 	for _, spec := range ThinkingEnabledCatalog() {
-		if spec.Provider != ProviderDeepSeek {
+		if spec.Provider != ProviderDeepSeek && spec.Provider != ProviderOpenUncensored {
 			continue
 		}
 		raw := ""
@@ -75,7 +93,7 @@ func SyncDeepSeekThinkingSettings(effort map[string]string, thinking map[string]
 	}
 	outEffort := NormalizeReasoningEffortMap(effort)
 	for _, spec := range ThinkingEnabledCatalog() {
-		if spec.Provider != ProviderDeepSeek {
+		if spec.Provider != ProviderDeepSeek && spec.Provider != ProviderOpenUncensored {
 			continue
 		}
 		if effort != nil && strings.TrimSpace(strings.ToLower(effort[spec.Model])) == EffortOff {

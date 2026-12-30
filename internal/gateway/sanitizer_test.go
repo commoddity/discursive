@@ -122,6 +122,49 @@ func TestSanitizeRequest_DeepSeekEffortFromConfig(t *testing.T) {
 	}
 }
 
+func TestSanitizeRequest_OpenUncensoredThinking(t *testing.T) {
+	tests := []struct {
+		name       string
+		thinkingOn bool
+		effort     string
+		wantEffort string
+		logEffort  string
+	}{
+		{name: "thinking off", thinkingOn: false, effort: "high", wantEffort: "none", logEffort: "off"},
+		{name: "thinking on high", thinkingOn: true, effort: "high", wantEffort: "high", logEffort: "high"},
+		{name: "thinking on low", thinkingOn: true, effort: "low", wantEffort: "low", logEffort: "low"},
+		{name: "thinking on max", thinkingOn: true, effort: "max", wantEffort: "max", logEffort: "max"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.EffortByModel = map[string]string{config.ModelOpenUncensoredDeepSeekFlash: tt.effort}
+			cfg.ThinkingEnabledByModel = map[string]bool{config.ModelOpenUncensoredDeepSeekFlash: tt.thinkingOn}
+			body := map[string]any{
+				"model":    config.ModelOpenUncensoredDeepSeekFlash,
+				"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+				"thinking": map[string]any{"type": "enabled"},
+			}
+			res, err := SanitizeRequest(body, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Provider != config.ProviderOpenUncensored {
+				t.Fatalf("provider: %s", res.Provider)
+			}
+			if _, ok := res.Body["thinking"]; ok {
+				t.Fatal("thinking object should be stripped for OpenUncensored")
+			}
+			if res.Body["reasoning_effort"] != tt.wantEffort {
+				t.Fatalf("reasoning_effort: %v want %q", res.Body["reasoning_effort"], tt.wantEffort)
+			}
+			if res.Effort != tt.logEffort {
+				t.Fatalf("Effort: %q want %q", res.Effort, tt.logEffort)
+			}
+		})
+	}
+}
+
 func TestSanitizeRequest_K2Thinking(t *testing.T) {
 	body := map[string]any{
 		"model":            "gpt-4o-mini",
@@ -168,12 +211,18 @@ func TestSanitizeRequest_K2EffortFromConfig(t *testing.T) {
 }
 
 func TestSanitizeRequest_DeepSeekFlashLowFromRequestBody(t *testing.T) {
+	// Dashboard is authoritative for DeepSeek; Cursor's request effort must not
+	// override the dashboard setting. With thinking enabled and effort high in
+	// the dashboard, a request asking for low still yields high.
+	cfg := testConfig()
+	cfg.ThinkingEnabledByModel = map[string]bool{config.ModelDeepSeekFlash: true}
+	cfg.EffortByModel = map[string]string{config.ModelDeepSeekFlash: "high"}
 	body := map[string]any{
 		"model":            "deepseek-flash",
 		"messages":         []any{map[string]any{"role": "user", "content": "hi"}},
 		"reasoning_effort": "low",
 	}
-	res, err := SanitizeRequest(body, testConfig())
+	res, err := SanitizeRequest(body, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,8 +230,11 @@ func TestSanitizeRequest_DeepSeekFlashLowFromRequestBody(t *testing.T) {
 	if !ok || thinking["type"] != "enabled" {
 		t.Fatalf("thinking: %v", res.Body["thinking"])
 	}
-	if got, _ := res.Body["reasoning_effort"].(string); got != "low" {
-		t.Fatalf("reasoning_effort: %v want low", res.Body["reasoning_effort"])
+	if got, _ := res.Body["reasoning_effort"].(string); got != "high" {
+		t.Fatalf("reasoning_effort: %v want high (dashboard)", res.Body["reasoning_effort"])
+	}
+	if res.CursorEffort != "low" {
+		t.Fatalf("CursorEffort: %q want low", res.CursorEffort)
 	}
 }
 
@@ -816,6 +868,106 @@ func TestParseUsageObject(t *testing.T) {
 				t.Errorf("CompletionTokens: got %d, want %d", got.CompletionTokens, tt.wantOut)
 			}
 		})
+	}
+}
+
+func TestSanitizeRequest_CursorRequestedFieldsLogged(t *testing.T) {
+	tests := []struct {
+		name            string
+		cursorModel     string
+		bodyFields      map[string]any
+		wantProvider    config.Provider
+		wantProviderMod string
+		wantCursorEff   string
+		wantThink       string
+		wantEffort      string
+	}{
+		{
+			name:            "deepseek flash none logged while dashboard wins",
+			cursorModel:     "deepseek-v41-flash-1017",
+			bodyFields:      map[string]any{"reasoning_effort": "none"},
+			wantProvider:    config.ProviderDeepSeek,
+			wantProviderMod: config.ModelDeepSeekFlash,
+			wantCursorEff:   "none",
+			wantThink:       "enabled",
+			wantEffort:      "high",
+		},
+		{
+			name:            "deepseek flash low logged while dashboard wins",
+			cursorModel:     "deepseek-flash",
+			bodyFields:      map[string]any{"reasoning": map[string]any{"effort": "low"}},
+			wantProvider:    config.ProviderDeepSeek,
+			wantProviderMod: config.ModelDeepSeekFlash,
+			wantCursorEff:   "low",
+			wantThink:       "enabled",
+			wantEffort:      "high",
+		},
+		{
+			name:            "deepseek pro medium logged while dashboard wins",
+			cursorModel:     "deepseek-v4-pro",
+			bodyFields:      map[string]any{"reasoning_effort": "medium"},
+			wantProvider:    config.ProviderDeepSeek,
+			wantProviderMod: config.ModelDeepSeekV4Pro,
+			wantCursorEff:   "medium",
+			wantThink:       "enabled",
+			wantEffort:      "high",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := testConfig()
+			// Dashboard settings are authoritative; Cursor's request fields are
+			// logged but must not override the user's choice.
+			cfg.EffortByModel = map[string]string{config.ModelDeepSeekV4Pro: "high", config.ModelDeepSeekFlash: "high"}
+			cfg.ThinkingEnabledByModel = map[string]bool{config.ModelDeepSeekV4Pro: true, config.ModelDeepSeekFlash: true}
+			body := map[string]any{
+				"model":    tt.cursorModel,
+				"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+			}
+			for k, v := range tt.bodyFields {
+				body[k] = v
+			}
+			res, err := SanitizeRequest(body, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.CursorModel != tt.cursorModel {
+				t.Fatalf("CursorModel: got %q want %q", res.CursorModel, tt.cursorModel)
+			}
+			if res.CursorEffort != tt.wantCursorEff {
+				t.Fatalf("CursorEffort: got %q want %q", res.CursorEffort, tt.wantCursorEff)
+			}
+			if res.Provider != tt.wantProvider || res.Model != tt.wantProviderMod {
+				t.Fatalf("provider/model: %s/%s want %s/%s", res.Provider, res.Model, tt.wantProvider, tt.wantProviderMod)
+			}
+			if res.ProviderThink != tt.wantThink {
+				t.Fatalf("ProviderThink: got %q want %q", res.ProviderThink, tt.wantThink)
+			}
+			if res.Effort != tt.wantEffort {
+				t.Fatalf("Effort: got %q want %q", res.Effort, tt.wantEffort)
+			}
+		})
+	}
+}
+
+func TestSanitizeRequest_DeepSeekThinkingFallbackWhenCursorSilent(t *testing.T) {
+	// No Cursor reasoning fields: the dashboard fallback still applies.
+	cfg := testConfig()
+	cfg.EffortByModel = map[string]string{config.ModelDeepSeekFlash: "high"}
+	cfg.ThinkingEnabledByModel = map[string]bool{config.ModelDeepSeekFlash: true}
+	body := map[string]any{
+		"model":    "deepseek-flash",
+		"messages": []any{map[string]any{"role": "user", "content": "hi"}},
+	}
+	res, err := SanitizeRequest(body, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ProviderThink != "enabled" || res.Effort != "high" {
+		t.Fatalf("expected dashboard fallback enabled/high, got %q/%q", res.ProviderThink, res.Effort)
+	}
+	if res.CursorModel != "deepseek-flash" || res.CursorEffort != "" {
+		t.Fatalf("cursor fields: model=%q effort=%q", res.CursorModel, res.CursorEffort)
 	}
 }
 

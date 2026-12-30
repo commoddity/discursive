@@ -103,6 +103,7 @@ type CompressContext struct {
 	ChatURL   string
 	APIKey    string
 	SessionID string
+	Routing   map[string]any // OpenUncensored routing object; nil omits
 }
 
 // Compressor compresses verbose tool results and long conversation histories.
@@ -458,6 +459,9 @@ func (c *Compressor) summarizeContent(ctx context.Context, content string, cctx 
 	}
 	applyOpenRouterRouting(reqBody, Route{Provider: cctx.Provider}, DefaultSanitizeConfig())
 	applyOpenRouterSession(reqBody, cctx.Provider, cctx.SessionID)
+	if cctx.Provider == config.ProviderOpenUncensored && len(cctx.Routing) > 0 {
+		reqBody["routing"] = cctx.Routing
+	}
 
 	payload, err := json.Marshal(reqBody)
 	if err != nil {

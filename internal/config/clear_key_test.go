@@ -17,6 +17,8 @@ func TestParseClearProvider(t *testing.T) {
 		{name: "thaura", in: "thaura", want: ProviderThaura},
 		{name: "openrouter", in: "openrouter", want: ProviderOpenRouter},
 		{name: "or alias", in: "or", want: ProviderOpenRouter},
+		{name: "openuncensored", in: "openuncensored", want: ProviderOpenUncensored},
+		{name: "ou alias", in: "ou", want: ProviderOpenUncensored},
 		{name: "unknown", in: "anthropic", wantErr: true},
 	}
 	for _, tt := range tests {
@@ -41,17 +43,18 @@ func TestParseClearProvider(t *testing.T) {
 func TestClearProviderKey(t *testing.T) {
 	enc := "encrypted"
 	s := AppSettings{
-		MoonshotKeyEncrypted:   &enc,
-		DeepSeekKeyEncrypted:   &enc,
-		ZaiKeyEncrypted:        &enc,
-		ThauraKeyEncrypted:     &enc,
-		OpenRouterKeyEncrypted: &enc,
+		MoonshotKeyEncrypted:       &enc,
+		DeepSeekKeyEncrypted:       &enc,
+		ZaiKeyEncrypted:            &enc,
+		ThauraKeyEncrypted:         &enc,
+		OpenRouterKeyEncrypted:     &enc,
+		OpenUncensoredKeyEncrypted: &enc,
 	}
 	s.ClearProviderKey(ProviderMoonshot)
 	if s.HasMoonshotKey() {
 		t.Fatal("moonshot key should be cleared")
 	}
-	if !s.HasDeepSeekKey() || !s.HasZaiKey() || !s.HasThauraKey() || !s.HasOpenRouterKey() {
+	if !s.HasDeepSeekKey() || !s.HasZaiKey() || !s.HasThauraKey() || !s.HasOpenRouterKey() || !s.HasOpenUncensoredKey() {
 		t.Fatal("other keys should remain")
 	}
 }

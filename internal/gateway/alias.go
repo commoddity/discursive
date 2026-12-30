@@ -16,6 +16,7 @@ const (
 	PolicyDeepSeek
 	PolicyThaura
 	PolicyZai
+	PolicyOpenUncensored
 )
 
 // Route is the resolved alias → provider + real model + thinking policy.
@@ -54,6 +55,14 @@ const (
 
 const CompatAliasDeepSeekFlash1017 = "deepseek-v41-flash-1017"
 
+// Cursor-sent GLM model strings mapped to OpenUncensored models so Cursor's
+// 1M context budget for these GLM keys applies to the actual upstream models.
+const (
+	CompatAliasOpenUncensoredGLM53Flash = "glm-5p3-flash"
+	CompatAliasOpenUncensoredGLM53      = "glm-5p3"
+	CompatAliasOpenUncensoredGLM52      = "glm-5.2"
+)
+
 // AdvertisedModel is one entry for GET /v1/models (and ListAdvertisedModels).
 type AdvertisedModel struct {
 	ID           string
@@ -76,6 +85,10 @@ func ListAdvertisedModels() []AdvertisedModel {
 		{ID: "glm-5.3-flash", Provider: config.ProviderZai},
 		{ID: "thaura", Provider: config.ProviderThaura},
 		{ID: "gpt-5-nano", Provider: config.ProviderThaura},
+		// OpenUncensored — prefer real IDs (Cursor 1M context default for unknown names).
+		{ID: config.ModelOpenUncensoredDeepSeekFlash, Provider: config.ProviderOpenUncensored},
+		{ID: config.ModelOpenUncensoredGLM53Flash, Provider: config.ProviderOpenUncensored},
+		{ID: config.ModelOpenUncensoredGLM54, Provider: config.ProviderOpenUncensored},
 		// Deprecated Moonshot aliases (backwards compat).
 		{ID: DeprecatedAliasMoonshotK3, Provider: config.ProviderMoonshot},
 		{ID: DeprecatedAliasMoonshotK27, Provider: config.ProviderMoonshot},
@@ -139,6 +152,17 @@ func ResolveModel(requested string) (Route, error) {
 		return Route{config.ProviderOpenRouter, requested, PolicyDeepSeek}, nil
 	case config.ModelOpenRouterZaiGLM53, config.ModelOpenRouterZaiGLM53Flash:
 		return Route{config.ProviderOpenRouter, requested, PolicyZai}, nil
+	case CompatAliasOpenUncensoredGLM53Flash:
+		// Cursor sends glm-5p3-flash for its GLM 5.3 Flash key.
+		return Route{config.ProviderOpenUncensored, config.ModelOpenUncensoredGLM53Flash, PolicyOpenUncensored}, nil
+	case CompatAliasOpenUncensoredGLM53:
+		// Cursor sends glm-5p3 for its GLM 5.3 key.
+		return Route{config.ProviderOpenUncensored, config.ModelOpenUncensoredGLM54, PolicyOpenUncensored}, nil
+	case CompatAliasOpenUncensoredGLM52:
+		// Cursor sends glm-5.2 for its GLM 5.2 key.
+		return Route{config.ProviderOpenUncensored, config.ModelOpenUncensoredDeepSeekFlash, PolicyOpenUncensored}, nil
+	case config.ModelOpenUncensoredDeepSeekFlash, config.ModelOpenUncensoredGLM53Flash, config.ModelOpenUncensoredGLM54:
+		return Route{config.ProviderOpenUncensored, requested, PolicyOpenUncensored}, nil
 	default:
 		return Route{}, fmt.Errorf("unknown model alias %q", requested)
 	}
@@ -153,6 +177,20 @@ func isDeepSeekValidReasoningEffort(v any) bool {
 	// Official API values are low|high|max; other labels are normalized before send.
 	switch s {
 	case "low", "high", "max":
+		return true
+	default:
+		return false
+	}
+}
+
+func isOpenUncensoredValidReasoningEffort(v any) bool {
+	s, ok := v.(string)
+	if !ok {
+		return false
+	}
+	s = strings.TrimSpace(s)
+	switch s {
+	case "none", "low", "high", "max":
 		return true
 	default:
 		return false

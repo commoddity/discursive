@@ -18,6 +18,8 @@
   <a href="https://platform.kimi.ai/"><img src=".github/img/moonshot-white.svg" alt="Moonshot Kimi" height="35" valign="middle" /></a>
   &ensp;&middot;&ensp;
   <a href="https://thaura.ai/"><img src=".github/img/thaura.png" alt="Thaura AI" height="35" valign="middle" /></a>
+  &ensp;&middot;&ensp;
+  <a href="https://openuncensored.com/"><img src=".github/img/open-uncensored.svg" alt="OpenUncensored" height="35" valign="middle" /></a>
 </p>
 
 <h3 align="center">Written in <a href="https://go.dev/"><img src=".github/img/go.svg" alt="Go" height="28" valign="middle" /></a></h3>
@@ -90,7 +92,7 @@ On first run, the interactive wizard prompts for:
 | DeepSeek API key                              | ⚠️ Prompted | [platform.deepseek.com](https://platform.deepseek.com) → API Keys                         |
 | Cloudflare tunnel token                       | ✅ Yes (named tunnel) | [Setting up Cloudflare](#️-setting-up-cloudflare)                                 |
 | Public HTTPS URL                              | ✅ Yes (named / BYO URL) | Tunnel hostname with `/v1` appended                                              |
-| Z.AI, Thaura API keys                         | No       | Enable more models in the picker — `discursive set --zai-key` / `--thaura-key`      |
+| Z.AI, Thaura, OpenUncensored API keys         | No       | Enable more models in the picker — `discursive set --zai-key` / `--thaura-key` / `--openuncensored-key` |
 | OpenRouter key                                | No       | [Peak-hour reroute](#-openrouter-peak-hour-reroute-only) only — `discursive set --openrouter-key` |
 
 
@@ -158,6 +160,9 @@ Change the model in Cursor's picker - no restart needed:
 | `glm-5.3`                      | Z.AI     | `glm-5.3`               | Planning / flagship; always thinks; configurable reasoning |
 | `glm-5.3-flash`                | Z.AI     | `glm-5.3-flash`         | Cheap execution; 1M context; native vision             |
 | `thaura`                       | Thaura   | `thaura`                | Optional ethical AI provider                            |
+| `deepseek-v4.1-flash-1214-uncensored` | OpenUncensored | `deepseek-v4.1-flash-1214-uncensored` | Uncensored DeepSeek flash; native vision; thinking toggle |
+| `glm-5.3-flash-uncensored`     | OpenUncensored | `glm-5.3-flash-uncensored` | Uncensored GLM 5.3 Flash; 1M context; thinking toggle |
+| `glm-5.4-uncensored`           | OpenUncensored | `glm-5.4-uncensored`    | Uncensored GLM 5.4; 128K context; thinking toggle |
 | `gpt-5-nano`                   | Thaura   | `thaura`                | Compat alias for `thaura`                               |
 
 **Backwards-compat aliases** (still resolved, but deprecated — they map real
@@ -174,6 +179,9 @@ provider IDs to names in Cursor's built-in catalog, which caps context):
 | `gpt-4-turbo`                 | `glm-5.3`            | Cursor rewrites `gpt-4.1-turbo` → this client-side                    |
 | `gpt-4.1`                     | `glm-5.3-flash`      | Cursor assumes ~200k context; prefer `glm-5.3-flash` (1M default)     |
 | `glm-4.7`                     | `glm-5.3-flash`      | Legacy alias replaced by `glm-5.3-flash`                              |
+| `glm-5p3-flash`               | `glm-5.3-flash-uncensored` | Cursor-sent GLM 5.3 Flash string → OpenUncensored               |
+| `glm-5p3`                     | `glm-5.4-uncensored` | Cursor-sent GLM 5.3 string → OpenUncensored                            |
+| `glm-5.2`                     | `deepseek-v4.1-flash-1214-uncensored` | Cursor-sent GLM 5.2 string → OpenUncensored             |
 
 > **Why real IDs?** Model names Cursor doesn't recognize get a 1M-token
 > context budget; OpenAI-family aliases (`gpt-4o`, `o1`, `gpt-4.1-turbo`) hit
@@ -181,8 +189,11 @@ provider IDs to names in Cursor's built-in catalog, which caps context):
 > to the real provider IDs in the first table.
 
 Models with configurable reasoning (`kimi-k3`, `deepseek-v4-pro`,
-`deepseek-flash`, `glm-5.3`, `glm-5.3-flash`) can be tuned from the dashboard
-**Model Controls** card. `kimi-k2.7-code` always thinks.
+`deepseek-flash`, `glm-5.3`, `glm-5.3-flash`,
+`deepseek-v4.1-flash-1214-uncensored`, `glm-5.3-flash-uncensored`,
+`glm-5.4-uncensored`) can be tuned from the dashboard
+**Model Controls** card. DeepSeek and OpenUncensored also have a thinking
+on/off toggle. `kimi-k2.7-code` always thinks.
 
 
 
@@ -251,8 +262,11 @@ The dashboard runs automatically as part of the Go binary with `discursive start
 ## 🪐 Providers
 
 > 💡 Models with configurable reasoning (`kimi-k3`, `deepseek-v4-pro`,
-> `deepseek-flash`, `glm-5.3`, `glm-5.3-flash`) can be tuned from
-> the dashboard **Model Controls** card. `kimi-k2.7-code` always thinks.
+> `deepseek-flash`, `glm-5.3`, `glm-5.3-flash`,
+> `deepseek-v4.1-flash-1214-uncensored`, `glm-5.3-flash-uncensored`,
+> `glm-5.4-uncensored`) can be tuned from
+> the dashboard **Model Controls** card. DeepSeek and OpenUncensored also have a
+> thinking on/off toggle. `kimi-k2.7-code` always thinks.
 
 ### 🪻 [Z.AI](http://Z.AI) <!-- omit in toc -->
 
@@ -322,6 +336,30 @@ Incubated by [Tech for Palestine](https://techforpalestine.org/).
 
 
 
+### <img src=".github/img/open-uncensored.svg" alt="OpenUncensored" height="22" valign="middle" /> OpenUncensored <!-- omit in toc -->
+
+OpenAI-compatible base URL: `https://api.openuncensored.com/v1`.
+
+| API model ID | Cache hit / MTok | Input / MTok | Output / MTok | Role |
+| ------------ | ---------------- | ------------ | ------------- | ---- |
+| `deepseek-v4.1-flash-1214-uncensored` | $0.015 | $0.33 | $1.32 | Uncensored DeepSeek flash; native vision |
+| `glm-5.3-flash-uncensored` | $0.045 | $0.11 | $0.45 | Uncensored GLM 5.3 Flash; 1M context |
+| `glm-5.4-uncensored` | $0.26 | $1.40 | $4.40 | Uncensored GLM 5.4; 128K context |
+
+Rates are the first-party OpenUncensored GPU list prices. Fallback hosts may bill a different listed price.
+
+Each model can be served by more than one host. Discursive sends only `routing.strategy` (`default`/`auto`, `cost`/`cheapest`, `throughput`/`fastest`, `speed`, `random`). Host lists and fallbacks stay on OpenUncensored defaults. Leave strategy unset to use the key default on the credits page.
+
+```bash
+discursive set --openuncensored-strategy cheapest
+```
+
+The dashboard **Model Controls** card also saves routing for new requests immediately.
+
+- [Docs](https://openuncensored.com/docs) · [Credits](https://openuncensored.com/credits)
+
+
+
 ### 🔀 OpenRouter (Peak-hour reroute only) <!-- omit in toc -->
 
 If an OpenRouter key is configured **and has remaining prepaid balance**, during
@@ -370,8 +408,8 @@ All output is JSON on stdout - pipe through `jq`. Interactive prompts on stderr.
 | `discursive usage`               | Token + cost estimates (`--date`, `--session`, `--days`)                                                                                                                                       |
 | `discursive usage purge`         | Delete usage events older than `--max-age` (default `90d`; `--dry-run`)                                                                                                                        |
 | `discursive usage prune-snapshots` | Delete balance snapshots older than `--max-age` (default `90d`; `--dry-run`)                                                                                                                 |
-| `discursive init`                | First-time setup wizard (`--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--tunnel-token`, `--public-url`)                                               |
-| `discursive set`                 | `--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--tunnel-token`, `--public-url`, `--model`, `--rotate-gateway-key`, `--show-key`, `--clear <provider>` |
+| `discursive init`                | First-time setup wizard (`--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--openuncensored-key`, `--tunnel-token`, `--public-url`)                                               |
+| `discursive set`                 | `--moonshot-key`, `--deepseek-key`, `--zai-key`, `--thaura-key`, `--openrouter-key`, `--openuncensored-key`, `--openuncensored-strategy`, `--tunnel-token`, `--public-url`, `--model`, `--rotate-gateway-key`, `--show-key`, `--clear <provider>` |
 | `discursive log-level`           | Show/change `DISCURSIVE_LOG_LEVEL` (`debug`, `info`, `warn`, `error`)                                                                                                                          |
 | `discursive logs`                | Tail `gateway.log` (`-f`, `-n N`)                                                                                                                                                              |
 | `discursive version`             | Print version                                                                                                                                                                                  |
@@ -572,6 +610,7 @@ Discursive does not control how those providers retain, log, train on, or transf
 | Z.AI                      | [Privacy policy](https://docs.z.ai/legal-agreement/privacy-policy) (includes [API DPA](https://docs.z.ai/legal-agreement/privacy-policy#data-processing-addendum-for-api-services)) · [Terms of use](https://docs.z.ai/legal-agreement/terms-of-use) |
 | Thaura                    | [Privacy policy](https://thaura.ai/privacy-policy) · [Data processing addendum](https://thaura.ai/data-processing-addendum)                                                                                                                          |
 | OpenRouter (peak reroute) | [Privacy policy](https://openrouter.ai/privacy) · [Data collection](https://openrouter.ai/docs/guides/privacy/data-collection) · [Zero data retention](https://openrouter.ai/docs/guides/features/zdr)                                               |
+| OpenUncensored            | [Privacy](https://openuncensored.com/privacy) · [Terms](https://openuncensored.com/terms)                                                                                                                                                              |
 
 
 Cursor also processes agent requests on its infrastructure before they reach your

@@ -194,6 +194,38 @@ func TestEstimateUSD(t *testing.T) {
 			want: perMillion(1_000_000, 0.03) + perMillion(500_000, 0.12) + perMillion(100_000, 0.27),
 		},
 		{
+			name:     "openuncensored_deepseek_flash_input_output",
+			provider: config.ProviderOpenUncensored,
+			model:    config.ModelOpenUncensoredDeepSeekFlash,
+			tokens:   UsageTokens{PromptTokens: 1_000_000, CompletionTokens: 1_000_000},
+			want:     0.33 + 1.32,
+		},
+		{
+			name:     "openuncensored_deepseek_flash_cache_hit",
+			provider: config.ProviderOpenUncensored,
+			model:    config.ModelOpenUncensoredDeepSeekFlash,
+			tokens:   UsageTokens{CacheHitTokens: 1_000_000},
+			want:     0.015,
+		},
+		{
+			name:     "openuncensored_glm53_flash_mixed",
+			provider: config.ProviderOpenUncensored,
+			model:    config.ModelOpenUncensoredGLM53Flash,
+			tokens: UsageTokens{
+				CacheHitTokens:   1_000_000,
+				CacheMissTokens:  500_000,
+				CompletionTokens: 100_000,
+			},
+			want: perMillion(1_000_000, 0.045) + perMillion(500_000, 0.11) + perMillion(100_000, 0.45),
+		},
+		{
+			name:     "openuncensored_glm54_input_output",
+			provider: config.ProviderOpenUncensored,
+			model:    config.ModelOpenUncensoredGLM54,
+			tokens:   UsageTokens{PromptTokens: 1_000_000, CompletionTokens: 1_000_000},
+			want:     1.40 + 4.40,
+		},
+		{
 			name:     "openrouter_flash_input_output",
 			provider: config.ProviderOpenRouter,
 			model:    config.ModelOpenRouterDeepSeekV4Flash,

@@ -91,23 +91,25 @@ func OpenRouterMaxLatencyP90() float64 {
 
 // AppSettings is the persisted settings (secrets encrypted at rest).
 type AppSettings struct {
-	LocalPort              uint16            `json:"localPort"`
-	RealModel              string            `json:"realModel"`
-	AliasModel             string            `json:"aliasModel"`
-	TunnelMode             string            `json:"tunnelMode,omitempty"`
-	PublicBaseURL          string            `json:"publicBaseUrl,omitempty"`
-	TunnelTokenEncrypted   *string           `json:"tunnelTokenEncrypted,omitempty"`
-	MoonshotKeyEncrypted   *string           `json:"moonshotKeyEncrypted,omitempty"`
-	DeepSeekKeyEncrypted   *string           `json:"deepseekKeyEncrypted,omitempty"`
-	ThauraKeyEncrypted     *string           `json:"thauraKeyEncrypted,omitempty"`
-	ZaiKeyEncrypted        *string           `json:"zaiKeyEncrypted,omitempty"`
-	OpenRouterKeyEncrypted *string           `json:"openRouterKeyEncrypted,omitempty"`
-	GatewayKey             string            `json:"gatewayKey"`
-	ReasoningEffort        map[string]string `json:"reasoningEffort,omitempty"`    // real model id → effort
-	CompressionEnabled     bool              `json:"compressionEnabled,omitempty"` // legacy: maps to ToolCompressionEnabled
-	ToolCompressionEnabled bool              `json:"toolCompressionEnabled,omitempty"`
-	Verbosity              map[string]bool   `json:"verbosity,omitempty"`       // real model id → enabled
-	ThinkingEnabled        map[string]bool   `json:"thinkingEnabled,omitempty"` // real model id → thinking on/off (GLM-4.7 family)
+	LocalPort                  uint16                `json:"localPort"`
+	RealModel                  string                `json:"realModel"`
+	AliasModel                 string                `json:"aliasModel"`
+	TunnelMode                 string                `json:"tunnelMode,omitempty"`
+	PublicBaseURL              string                `json:"publicBaseUrl,omitempty"`
+	TunnelTokenEncrypted       *string               `json:"tunnelTokenEncrypted,omitempty"`
+	MoonshotKeyEncrypted       *string               `json:"moonshotKeyEncrypted,omitempty"`
+	DeepSeekKeyEncrypted       *string               `json:"deepseekKeyEncrypted,omitempty"`
+	ThauraKeyEncrypted         *string               `json:"thauraKeyEncrypted,omitempty"`
+	ZaiKeyEncrypted            *string               `json:"zaiKeyEncrypted,omitempty"`
+	OpenRouterKeyEncrypted     *string               `json:"openRouterKeyEncrypted,omitempty"`
+	OpenUncensoredKeyEncrypted *string               `json:"openUncensoredKeyEncrypted,omitempty"`
+	GatewayKey                 string                `json:"gatewayKey"`
+	ReasoningEffort            map[string]string     `json:"reasoningEffort,omitempty"`    // real model id → effort
+	CompressionEnabled         bool                  `json:"compressionEnabled,omitempty"` // legacy: maps to ToolCompressionEnabled
+	ToolCompressionEnabled     bool                  `json:"toolCompressionEnabled,omitempty"`
+	Verbosity                  map[string]bool       `json:"verbosity,omitempty"`       // real model id → enabled
+	ThinkingEnabled            map[string]bool       `json:"thinkingEnabled,omitempty"` // real model id → thinking on/off (GLM-4.7 family)
+	OpenUncensoredRouting      OpenUncensoredRouting `json:"openUncensoredRouting,omitempty"`
 }
 
 // DefaultSettings returns product defaults (no upstream secrets; empty gateway until Ensure).
@@ -160,6 +162,9 @@ func Load(dataRoot string) (AppSettings, error) {
 	// Migrate legacy single compression toggle → tool compression.
 	s.normalizeCompressionFlags()
 	s.ReasoningEffort, s.ThinkingEnabled = SyncDeepSeekThinkingSettings(s.ReasoningEffort, s.ThinkingEnabled)
+	if norm, err := NormalizeOpenUncensoredRouting(s.OpenUncensoredRouting); err == nil {
+		s.OpenUncensoredRouting = norm
+	}
 	s.SnapDefaultModelIfNeeded()
 	if err := s.EnsureGatewayKey(); err != nil {
 		return AppSettings{}, err
@@ -382,6 +387,38 @@ func (s AppSettings) HasOpenRouterKey() bool {
 // ClearOpenRouterKey removes the stored OpenRouter API key.
 func (s *AppSettings) ClearOpenRouterKey() {
 	s.OpenRouterKeyEncrypted = nil
+}
+
+// SetOpenUncensoredKey encrypts and stores the OpenUncensored API key.
+func (s *AppSettings) SetOpenUncensoredKey(dataRoot, plaintext string) error {
+	enc, err := crypto.Protect(dataRoot, plaintext)
+	if err != nil {
+		return err
+	}
+	s.OpenUncensoredKeyEncrypted = &enc
+	return nil
+}
+
+// GetOpenUncensoredKey decrypts the stored OpenUncensored key, or nil if unset.
+func (s *AppSettings) GetOpenUncensoredKey(dataRoot string) (*string, error) {
+	if s.OpenUncensoredKeyEncrypted == nil || *s.OpenUncensoredKeyEncrypted == "" {
+		return nil, nil
+	}
+	plain, err := crypto.Unprotect(dataRoot, *s.OpenUncensoredKeyEncrypted)
+	if err != nil {
+		return nil, err
+	}
+	return &plain, nil
+}
+
+// HasOpenUncensoredKey reports whether an encrypted OpenUncensored key is present.
+func (s AppSettings) HasOpenUncensoredKey() bool {
+	return s.OpenUncensoredKeyEncrypted != nil && *s.OpenUncensoredKeyEncrypted != ""
+}
+
+// ClearOpenUncensoredKey removes the stored OpenUncensored API key.
+func (s *AppSettings) ClearOpenUncensoredKey() {
+	s.OpenUncensoredKeyEncrypted = nil
 }
 
 // SetTunnelToken encrypts and stores the Cloudflare tunnel token.

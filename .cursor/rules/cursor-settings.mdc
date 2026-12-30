@@ -33,6 +33,9 @@ Primary Agent-safe aliases (see `gateway.mdc` for full map):
 | `thaura`         | Thaura `thaura` (ethical AI; optional)         |
 | `glm-5.3`        | Z.AI `glm-5.3` (planning; always thinks; **prefer**) |
 | `glm-5.3-flash`  | Z.AI `glm-5.3-flash` (cheap execution, 1M context; **prefer**) |
+| `deepseek-v4.1-flash-1214-uncensored` | OpenUncensored DeepSeek flash (native vision; thinking toggle; **prefer**) |
+| `glm-5.3-flash-uncensored` | OpenUncensored GLM 5.3 Flash (1M context; thinking toggle; **prefer**) |
+| `glm-5.4-uncensored` | OpenUncensored GLM 5.4 (128K context; thinking toggle; **prefer**) |
 | `gpt-4-turbo`    | Z.AI `glm-5.3` (**compat** — Cursor may rewrite `gpt-4.1-turbo` to this) |
 | ~~`gpt-4o`~~     | **Deprecated** — same as `kimi-k3`; Cursor ~128k context assumption |
 | ~~`gpt-4o-mini`~~ | **Deprecated** — same as `kimi-k2.7-code`; Cursor ~128k context assumption |
