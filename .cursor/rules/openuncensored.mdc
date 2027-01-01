@@ -50,6 +50,17 @@ Fallback hosts may bill a different listed price. Estimates use the first-party 
 Apply `PolicyOpenUncensored` in `applyThinkingPolicy()` and `stripUnsupportedParams()`.
 Dashboard thinking toggle matches DeepSeek (`ThinkingEnabledCatalog` + effort selector).
 
+## SSE stream normalization (Cursor compatibility)
+
+OpenUncensored/vLLM emits malformed OpenAI chunks that Cursor's strict agent parser
+silently discards (turn ends with `outcome: success`, nothing rendered):
+
+| Symptom | Cause | Fix |
+| ------- | ----- | --- |
+| Cursor spinner runs then stops with no visible response for OU models; gateway logs HTTP 200 | vLLM sends split tool-call fragments sharing one `index` in a single `delta` (first entry `{index:0,id,type,function:{name}}`, second `{index:0,function:{arguments}}`), plus non-standard top-level/delta fields (`reasoning`, `token_ids`, `stop_reason`, `prompt_token_ids`, `prompt_text`) | `ouSSENormalizer` (`internal/gateway/ou_sse.go`) wraps OU SSE streams in `proxy.go`: merges same-index tool_call fragments into one entry carrying `id`, `type`, and complete `function.arguments`, folds `reasoning` into `reasoning_content`, strips the extra fields |
+
+<!-- last-verified: 2027-01 -->
+
 ## Upstream config
 
 | Item | Value |

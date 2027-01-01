@@ -193,7 +193,11 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// Buffer error / non-SSE responses; stream SSE success without buffering.
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 && wantsStream && isSSEContentType(resp.Header.Get("Content-Type")) {
 		scan := &sseUsageScanner{}
-		stats, cerr := copySSE(w, resp.Body, scan)
+		var rbody io.Reader = resp.Body
+		if sanitized.Provider == config.ProviderOpenUncensored {
+			rbody = newOUSSENormalizer(rbody)
+		}
+		stats, cerr := copySSE(w, rbody, scan)
 		_ = resp.Body.Close()
 		lat := time.Since(started)
 		found, usage, _, scanErr := scan.snapshot()
@@ -249,7 +253,11 @@ func (s *Server) finishUpstream(w http.ResponseWriter, resp *http.Response, want
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 && wantsStream && isSSEContentType(resp.Header.Get("Content-Type")) {
 		scan := &sseUsageScanner{}
-		stats, cerr := copySSE(w, resp.Body, scan)
+		var rbody io.Reader = resp.Body
+		if provider == config.ProviderOpenUncensored {
+			rbody = newOUSSENormalizer(rbody)
+		}
+		stats, cerr := copySSE(w, rbody, scan)
 		if cerr != nil {
 			logRequest(requestID, append([]any{"sse_copy_error", cerr.Error(), "retry", true}, sanitized.logAttrs()...)...)
 		}
